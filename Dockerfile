@@ -57,7 +57,7 @@ EXPOSE 8080
 VOLUME ["/app/data"]
 
 # Set environment variables with defaults
-ENV JAVA_OPTS="-Xmx512m -Xms256m"
+ENV JAVA_TOOL_OPTIONS="-Xmx512m -Xms256m"
 ENV SPRING_PROFILES_ACTIVE=prod
 
 # Run the application

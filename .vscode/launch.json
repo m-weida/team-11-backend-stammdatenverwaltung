@@ -2,11 +2,11 @@
 	"configurations": [
 		{
 			"type": "java",
-			"name": "Spring Boot-StammdatenverwaltungApplication<userservice>",
+			"name": "Spring Boot-StammdatenverwaltungApplication",
 			"request": "launch",
 			"cwd": "${workspaceFolder}",
 			"mainClass": "com.ase.stammdatenverwaltung.StammdatenverwaltungApplication",
-			"projectName": "userservice",
+			"projectName": "stammdatenverwaltung",
 			"args": "",
 			"envFile": "${workspaceFolder}/.env"
 		}
