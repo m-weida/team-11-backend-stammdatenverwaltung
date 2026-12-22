@@ -1,24 +1,24 @@
 package com.ase.stammdatenverwaltung.config;
 
-import com.ase.stammdatenverwaltung.clients.KeycloakClient;
-import com.ase.stammdatenverwaltung.dto.KeycloakUser;
 import com.ase.stammdatenverwaltung.entities.Employee;
 import com.ase.stammdatenverwaltung.entities.Lecturer;
 import com.ase.stammdatenverwaltung.entities.Student;
 import com.ase.stammdatenverwaltung.repositories.EmployeeRepository;
 import com.ase.stammdatenverwaltung.repositories.LecturerRepository;
 import com.ase.stammdatenverwaltung.repositories.StudentRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-/** Initializes the database with test data on application startup. */
+/** Fills the development database with sample data, without the need for a Keycloak server. */
 @Component
-@Profile("!test")
+@Profile("dev")
 @RequiredArgsConstructor
 public class DataInitializer implements CommandLineRunner {
 
@@ -41,7 +41,6 @@ public class DataInitializer implements CommandLineRunner {
   private final StudentRepository studentRepository;
   private final LecturerRepository lecturerRepository;
   private final EmployeeRepository employeeRepository;
-  private final KeycloakClient keycloakClient;
 
   @Override
   public void run(String... args) throws Exception {
@@ -164,16 +163,12 @@ public class DataInitializer implements CommandLineRunner {
 
   private Student createStudentForGroup1(int i) {
     String email = "student_g1_" + i + "@test.com";
-    List<KeycloakUser> existingUsers = keycloakClient.findUserByEmail(email).block();
-    if (existingUsers == null || existingUsers.isEmpty()) {
-      return null;
-    }
-    KeycloakUser keycloakUser = existingUsers.stream().findFirst().get();
-    if (studentRepository.existsById(keycloakUser.getId())) {
+    String id = sampleId(email);
+    if (studentRepository.existsById(id)) {
       return null;
     }
     return Student.builder()
-        .id(keycloakUser.getId())
+        .id(id)
         .dateOfBirth(LocalDate.of(STUDENT_G1_YEAR, 1, 1))
         .address("Some Address")
         .phoneNumber("+49151000000" + (PHONE_NUM_G1_START + i))
@@ -187,12 +182,8 @@ public class DataInitializer implements CommandLineRunner {
 
   private Student createStudentForGroup2(int i) {
     String email = "student_g2_" + i + "@test.com";
-    List<KeycloakUser> existingUsers = keycloakClient.findUserByEmail(email).block();
-    if (existingUsers == null || existingUsers.isEmpty()) {
-      return null;
-    }
-    KeycloakUser keycloakUser = existingUsers.stream().findFirst().get();
-    if (studentRepository.existsById(keycloakUser.getId())) {
+    String id = sampleId(email);
+    if (studentRepository.existsById(id)) {
       return null;
     }
     String cohort;
@@ -204,7 +195,7 @@ public class DataInitializer implements CommandLineRunner {
       cohort = "BIN-T23-F3";
     }
     return Student.builder()
-        .id(keycloakUser.getId())
+        .id(id)
         .dateOfBirth(LocalDate.of(STUDENT_G2_YEAR, 1, 1))
         .address("Some other Address")
         .phoneNumber("+49151000000" + (PHONE_NUM_G2_START + i))
@@ -220,26 +211,23 @@ public class DataInitializer implements CommandLineRunner {
     List<Lecturer> lecturersToSave = new ArrayList<>();
     for (int i = 1; i <= 4; i++) {
       String email = "lecturer_" + i + "@test.com";
-      List<KeycloakUser> existingUsers = keycloakClient.findUserByEmail(email).block();
-      if (existingUsers != null && !existingUsers.isEmpty()) {
-        KeycloakUser keycloakUser = existingUsers.stream().findFirst().get();
-        if (!lecturerRepository.existsById(keycloakUser.getId())) {
-          Lecturer lecturer =
-              Lecturer.builder()
-                  .id(keycloakUser.getId())
-                  .dateOfBirth(LocalDate.of(LECTURER_YEAR, 1, 1))
-                  .address("Lecturer Address")
-                  .phoneNumber("+49151000000" + (PHONE_NUM_LECTURER_START + i))
-                  .employeeNumber("L-00" + i)
-                  .department("IT")
-                  .officeNumber("C" + i)
-                  .workingTimeModel(Employee.WorkingTimeModel.FULL_TIME)
-                  .fieldChair("Field " + i)
-                  .title("Prof. Dr.")
-                  .employmentStatus(Lecturer.EmploymentStatus.FULL_TIME_PERMANENT)
-                  .build();
-          lecturersToSave.add(lecturer);
-        }
+      String id = sampleId(email);
+      if (!lecturerRepository.existsById(id)) {
+        Lecturer lecturer =
+            Lecturer.builder()
+                .id(id)
+                .dateOfBirth(LocalDate.of(LECTURER_YEAR, 1, 1))
+                .address("Lecturer Address")
+                .phoneNumber("+49151000000" + (PHONE_NUM_LECTURER_START + i))
+                .employeeNumber("L-00" + i)
+                .department("IT")
+                .officeNumber("C" + i)
+                .workingTimeModel(Employee.WorkingTimeModel.FULL_TIME)
+                .fieldChair("Field " + i)
+                .title("Prof. Dr.")
+                .employmentStatus(Lecturer.EmploymentStatus.FULL_TIME_PERMANENT)
+                .build();
+        lecturersToSave.add(lecturer);
       }
     }
     if (!lecturersToSave.isEmpty()) {
@@ -251,27 +239,29 @@ public class DataInitializer implements CommandLineRunner {
     List<Employee> employeesToSave = new ArrayList<>();
     for (int i = 1; i <= 2; i++) {
       String email = "admin_staff_" + i + "@test.com";
-      List<KeycloakUser> existingUsers = keycloakClient.findUserByEmail(email).block();
-      if (existingUsers != null && !existingUsers.isEmpty()) {
-        KeycloakUser keycloakUser = existingUsers.stream().findFirst().get();
-        if (!employeeRepository.existsById(keycloakUser.getId())) {
-          Employee employee =
-              Employee.builder()
-                  .id(keycloakUser.getId())
-                  .dateOfBirth(LocalDate.of(EMPLOYEE_YEAR, 1, 1))
-                  .address("Admin Address")
-                  .phoneNumber("+49151000000" + (PHONE_NUM_EMPLOYEE_START + i))
-                  .employeeNumber("E-00" + i)
-                  .department("University Administration")
-                  .officeNumber("D" + i)
-                  .workingTimeModel(Employee.WorkingTimeModel.FULL_TIME)
-                  .build();
-          employeesToSave.add(employee);
-        }
+      String id = sampleId(email);
+      if (!employeeRepository.existsById(id)) {
+        Employee employee =
+            Employee.builder()
+                .id(id)
+                .dateOfBirth(LocalDate.of(EMPLOYEE_YEAR, 1, 1))
+                .address("Admin Address")
+                .phoneNumber("+49151000000" + (PHONE_NUM_EMPLOYEE_START + i))
+                .employeeNumber("E-00" + i)
+                .department("University Administration")
+                .officeNumber("D" + i)
+                .workingTimeModel(Employee.WorkingTimeModel.FULL_TIME)
+                .build();
+        employeesToSave.add(employee);
       }
     }
     if (!employeesToSave.isEmpty()) {
       employeeRepository.saveAll(employeesToSave);
     }
+  }
+
+  /** The same ID on every start, so that existing sample data is recognised. */
+  private static String sampleId(String email) {
+    return UUID.nameUUIDFromBytes(email.getBytes(StandardCharsets.UTF_8)).toString();
   }
 }

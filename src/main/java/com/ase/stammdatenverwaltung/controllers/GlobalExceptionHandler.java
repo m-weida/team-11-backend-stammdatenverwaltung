@@ -1,46 +1,44 @@
 package com.ase.stammdatenverwaltung.controllers;
 
+import com.ase.stammdatenverwaltung.dto.ErrorResponse;
+import com.ase.stammdatenverwaltung.exceptions.ProfilePictureException;
+import io.minio.errors.ErrorResponseException;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * Fallback for all exceptions that no other handler covers. Gives every error response the same
- * structure.
+ * Turns every exception from a controller into an {@link ErrorResponse}.
  *
  * <p>The base class maps the exceptions of Spring MVC, such as an unreadable body or an unknown
- * path, to their proper status. Only what remains is an unexpected error and becomes a 500. Its
- * details are logged, but not sent to the client.
+ * path, to their proper status. Only what remains is an unexpected error and becomes a 500.
  */
 @RestControllerAdvice
-@Order(Ordered.LOWEST_PRECEDENCE)
 @Slf4j
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-  /**
-   * Leaves denied access to Spring Security. Its filter answers with 401 for anonymous users and
-   * otherwise calls the RoleAwareAccessDeniedHandler.
-   */
-  @ExceptionHandler(AccessDeniedException.class)
-  public void rethrowAccessDenied(AccessDeniedException ex) {
+  /** Leaves these to Spring Security, which decides between 401 and 403. */
+  @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
+  public void rethrowSecurityException(RuntimeException ex) {
     throw ex;
   }
 
@@ -50,13 +48,33 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return respond(ex, HttpStatus.BAD_REQUEST, ex.getMessage(), request);
   }
 
+  /** Answers with 400 for an unreadable upload. The base class covers uploads that are too big. */
+  @ExceptionHandler(MultipartException.class)
+  public ResponseEntity<Object> handleUnreadableUpload(MultipartException ex, WebRequest request) {
+    return respond(ex, HttpStatus.BAD_REQUEST, "The upload could not be read", request);
+  }
+
   /** Answers with 404 when a user or group does not exist. */
   @ExceptionHandler(EntityNotFoundException.class)
   public ResponseEntity<Object> handleNotFound(EntityNotFoundException ex, WebRequest request) {
     return respond(ex, HttpStatus.NOT_FOUND, ex.getMessage(), request);
   }
 
-  /** Answers with 500 for everything that is not covered above, without any details. */
+  /** Answers with 404 when the picture does not exist and with 500 when the storage fails. */
+  @ExceptionHandler(ProfilePictureException.class)
+  public ResponseEntity<Object> handleProfilePicture(
+      ProfilePictureException ex, WebRequest request) {
+    // MinIO reports every error with the same exception type and tells them apart by a code.
+    boolean isMissing =
+        ex.getCause() instanceof ErrorResponseException cause
+            && "NoSuchKey".equals(cause.errorResponse().code());
+
+    return isMissing
+        ? respond(ex, HttpStatus.NOT_FOUND, "Profile picture not found", request)
+        : respond(ex, HttpStatus.INTERNAL_SERVER_ERROR, null, request);
+  }
+
+  /** Answers with 500 for everything that is not covered above. */
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
     return respond(ex, HttpStatus.INTERNAL_SERVER_ERROR, null, request);
@@ -74,8 +92,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
     }
 
-    Map<String, Object> body = createBody(status, "Validation failed", request);
-    body.put("errors", fieldErrors);
+    ErrorResponse body =
+        ErrorResponse.of(status, "Validation failed", servletRequest(request))
+            .withErrors(fieldErrors);
     return handleExceptionInternal(ex, body, headers, status, request);
   }
 
@@ -83,57 +102,42 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @Override
   protected ResponseEntity<Object> handleExceptionInternal(
       Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-    log(ex, status, request);
+    HttpServletRequest servletRequest = servletRequest(request);
+    log(ex, status, servletRequest);
 
-    if (body instanceof Map) {
-      return super.handleExceptionInternal(ex, body, headers, status, request);
+    if (!(body instanceof ErrorResponse)) {
+      String message = body instanceof ProblemDetail problem ? problem.getDetail() : null;
+      body = ErrorResponse.of(status, message, servletRequest);
     }
 
-    String message = body instanceof ProblemDetail problem ? problem.getDetail() : null;
-    return super.handleExceptionInternal(
-        ex, createBody(status, message, request), headers, status, request);
+    // With an explicit type, clients that only accept images or HTML get the error as well.
+    HttpHeaders jsonHeaders = new HttpHeaders();
+    jsonHeaders.putAll(headers);
+    jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
+    return super.handleExceptionInternal(ex, body, jsonHeaders, status, request);
   }
 
   private ResponseEntity<Object> respond(
       Exception ex, HttpStatus status, String message, WebRequest request) {
-    Map<String, Object> body = createBody(status, message, request);
+    ErrorResponse body = ErrorResponse.of(status, message, servletRequest(request));
     return handleExceptionInternal(ex, body, new HttpHeaders(), status, request);
   }
 
-  private static Map<String, Object> createBody(
-      HttpStatusCode status, String message, WebRequest request) {
-    HttpStatus knownStatus = HttpStatus.resolve(status.value());
-    String reason = knownStatus != null ? knownStatus.getReasonPhrase() : "Error";
-    boolean canShowMessage = message != null && !status.is5xxServerError();
-
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("status", status.value());
-    body.put("error", reason);
-    body.put("message", canShowMessage ? message : reason);
-    body.put("endpoint", describePath(request));
-    body.put("method", describeMethod(request));
-    body.put("timestamp", Instant.now());
-    return body;
-  }
-
-  private static void log(Exception ex, HttpStatusCode status, WebRequest request) {
+  private static void log(Exception ex, HttpStatusCode status, HttpServletRequest request) {
     if (status.is5xxServerError()) {
-      log.error("{} {} failed with {}", describeMethod(request), describePath(request), status, ex);
+      log.error("{} {} failed with {}", request.getMethod(), request.getRequestURI(), status, ex);
     } else {
+      // Without the message, which can contain the rejected personal data.
       log.warn(
-          "{} {} rejected with {}: {}",
-          describeMethod(request),
-          describePath(request),
+          "{} {} rejected with {} because of {}",
+          request.getMethod(),
+          request.getRequestURI(),
           status,
-          ex.getMessage());
+          ex.getClass().getSimpleName());
     }
   }
 
-  private static String describePath(WebRequest request) {
-    return ((ServletWebRequest) request).getRequest().getRequestURI();
-  }
-
-  private static String describeMethod(WebRequest request) {
-    return ((ServletWebRequest) request).getRequest().getMethod();
+  private static HttpServletRequest servletRequest(WebRequest request) {
+    return ((ServletWebRequest) request).getRequest();
   }
 }

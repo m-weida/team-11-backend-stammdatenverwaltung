@@ -2,6 +2,7 @@ package com.ase.stammdatenverwaltung.dto;
 
 import com.ase.stammdatenverwaltung.constants.ValidationConstants;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -27,6 +28,7 @@ public class UpdateUserRequest {
   // ========== PERSON BASE FIELDS ==========
 
   @JsonProperty("date_of_birth")
+  @Past(message = "Date of birth must be in the past")
   private LocalDate dateOfBirth;
 
   @JsonProperty("address")

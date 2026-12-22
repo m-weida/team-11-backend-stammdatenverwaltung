@@ -69,7 +69,7 @@ public class MinIOController {
         @ApiResponse(responseCode = "404", description = "Picture not found")
       })
   @PreAuthorize(
-      "hasRole('Area-3.Team-11.Read.Student') or hasRole('Area-3.Team-11.Read.Employee') or hasRole('Area-3.Team-11.Read.Lecturer') or hasRole('sau-admin') or hasRole('university-administrative-staff')")
+      "hasRole('Area-3.Team-11.Read.User') or @personService.canAccessUser(#id, 'Read') or hasRole('sau-admin') or hasRole('university-administrative-staff')")
   public ResponseEntity<byte[]> getProfilePicture(
       @Parameter(description = "ID of user", required = true) @PathVariable @NotBlank String id) {
     log.debug("GET /api/v1/profile-picture/{} - Getting Picture by user ID", id);
@@ -96,7 +96,7 @@ public class MinIOController {
   /**
    * Sets a Users ProfilePic in the MinIO Object Store.
    *
-   * <p>Validation: File must be a valid image format (PNG, JPEG, WebP, GIF) and not exceed 10 MiB.
+   * <p>Validation: File must be a valid image format (PNG, JPEG, WebP, GIF) and not exceed 1 MiB.
    *
    * @param id The ID of the user.
    * @param file picture data (jpg/png/webp/gif), multipart field "file"
@@ -119,7 +119,7 @@ public class MinIOController {
         @ApiResponse(responseCode = "500", description = "MinIO operation failed"),
       })
   @PreAuthorize(
-      "hasRole('Area-3.Team-11.Write.Student') or hasRole('Area-3.Team-11.Write.Employee') or hasRole('Area-3.Team-11.Write.Lecturer') or hasRole('sau-admin') or hasRole('university-administrative-staff')")
+      "@personService.canAccessUser(#id, 'Write') or hasRole('sau-admin') or hasRole('university-administrative-staff')")
   public ResponseEntity<Void> setProfilePicture(
       @PathVariable @NotBlank String id, @RequestParam MultipartFile file) throws IOException {
     log.debug("POST /api/v1/profile-picture/{} - uploading profile picture", id);
@@ -130,7 +130,7 @@ public class MinIOController {
       throw new IllegalArgumentException("Profile picture file cannot be empty");
     }
 
-    // Validate file size (max 10 MiB)
+    // Validate file size (max 1 MiB)
     if (file.getSize() > MAX_FILE_SIZE_BYTES) {
       log.warn(
           "Profile picture upload rejected: file too large ({} bytes, max {} MiB) for user ID: {}",
@@ -155,7 +155,8 @@ public class MinIOController {
               contentType));
     }
 
-    // Upload profile picture (IOException and ProfilePictureStorageException bubble up to handler)
+    // Upload profile picture (IOException and ProfilePictureStorageException are left to the
+    // handler)
     byte[] pictureBytes = file.getBytes();
     minIOService.setProfilePicture(id, pictureBytes, contentType);
 
@@ -186,7 +187,7 @@ public class MinIOController {
         @ApiResponse(responseCode = "500", description = "MinIO operation failed")
       })
   @PreAuthorize(
-      "hasRole('Area-3.Team-11.Write.Student') or hasRole('Area-3.Team-11.Write.Employee') or hasRole('Area-3.Team-11.Write.Lecturer') or hasRole('sau-admin') or hasRole('university-administrative-staff')")
+      "@personService.canAccessUser(#id, 'Write') or hasRole('sau-admin') or hasRole('university-administrative-staff')")
   public ResponseEntity<Void> deleteProfilePicture(
       @Parameter(description = "ID of user", required = true) @PathVariable @NotBlank String id) {
     log.debug("DELETE /api/v1/profile-picture/{} - Deleting profile picture", id);

@@ -32,7 +32,6 @@ import reactor.core.publisher.Mono;
 @Slf4j
 public class KeycloakClient {
 
-  private static final int MALFORMED_KEY_LENGTH = "\"init-password\"".length();
   private final WebClient webClient;
   private final KeycloakConfigProperties keycloakConfigProperties;
   private String accessToken;
@@ -57,8 +56,7 @@ public class KeycloakClient {
                     .bodyValue(request)
                     .retrieve()
                     .bodyToMono(String.class) // <-- read raw text
-                    .map(this::parseCreateUserResponseSafe)
-                    .flatMap(Mono::justOrEmpty)
+                    .mapNotNull(this::parseCreateUserResponseSafe)
                     .doOnSuccess(
                         response ->
                             log.info(
@@ -125,59 +123,6 @@ public class KeycloakClient {
             });
   }
 
-  /**
-   * Finds a user in Keycloak by their email. Returns an empty list if the user is not found (404)
-   * or if the API call fails. This graceful handling prevents cascading failures when enriching
-   * user data from external sources.
-   *
-   * @param email The email of the user to find.
-   * @return A Mono emitting a list of matching users, or empty list on 404 or error.
-   */
-  public Mono<List<KeycloakUser>> findUserByEmail(String email) {
-    return getAdminAccessToken()
-        .flatMap(
-            token ->
-                webClient
-                    .get()
-                    .uri(keycloakConfigProperties.getUserApiUrl() + "/v1/user?email=" + email)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .retrieve()
-                    .onStatus(
-                        status -> status.equals(HttpStatus.NOT_FOUND),
-                        response -> {
-                          log.debug(
-                              "User not found in Keycloak for email: {} (404 Not Found)", email);
-                          return Mono.empty();
-                        })
-                    .bodyToMono(String.class)
-                    .map(this::parseFindUserByIdResponse)
-                    .onErrorResume(
-                        error -> {
-                          log.warn(
-                              "Failed to fetch user from Keycloak for email: {} - returning empty list",
-                              email,
-                              error);
-                          return Mono.just(Collections.emptyList());
-                        })
-                    .doOnSuccess(
-                        users -> {
-                          if (users != null && !users.isEmpty()) {
-                            log.info(
-                                "Successfully fetched {} user(s) from Keycloak for email: {}",
-                                users.size(),
-                                email);
-                          }
-                        }))
-        .onErrorResume(
-            error -> {
-              log.warn(
-                  "Failed to fetch admin token or complete request for email: {} - returning empty list",
-                  email,
-                  error);
-              return Mono.just(Collections.emptyList());
-            });
-  }
-
   private List<KeycloakUser> parseFindUserByIdResponse(String raw) {
     try {
       ObjectMapper mapper = new ObjectMapper();
@@ -186,7 +131,6 @@ public class KeycloakClient {
       log.error(
           "Failed to parse Keycloak user find by id response ({})", e.getClass().getSimpleName());
       log.debug("Failed to parse Keycloak user find by id response", e);
-      log.debug("Raw response: {}", raw);
       return Collections.emptyList();
     }
   }
@@ -202,9 +146,9 @@ public class KeycloakClient {
       return Mono.just(accessToken);
     }
 
-    // Use the correct Keycloak token endpoint for sau-portal
     String tokenUrl =
-        "https://keycloak.sau-portal.de/realms/"
+        keycloakConfigProperties.getServerUrl()
+            + "/realms/"
             + keycloakConfigProperties.getRealm()
             + "/protocol/openid-connect/token";
 
@@ -249,54 +193,24 @@ public class KeycloakClient {
    */
   private CreateUserResponse parseCreateUserResponseSafe(String raw) {
     try {
-      log.debug("Parsing Keycloak response (length: {})", raw.length());
-
-      // Find the LAST occurrence of "]" followed by newline and "init-password"
-      // This is the end of the main array, not a nested array
+      // The response also contains the initial password, so it must not be logged.
       int endOfArray = findMainArrayEnd(raw);
-      log.debug("End of main array found at index: {}", endOfArray);
-
       if (endOfArray <= 0) {
-        log.warn("Unexpected Keycloak response format - no array end found: {}", raw);
+        log.warn("Unexpected Keycloak response format - no array end found");
         return null;
       }
 
-      // Extract just the array part (including the closing bracket)
-      String arrayJson = raw.substring(0, endOfArray + 1);
-      log.debug("Extracted array JSON (length: {})", arrayJson.length());
-      log.debug(
-          "Array JSON last 100 chars: {}",
-          arrayJson.substring(Math.max(0, arrayJson.length() - 100)));
-
-      // Check for any trailing characters in the extracted part
-      String afterArray = raw.substring(endOfArray + 1);
-      log.debug(
-          "Content after array (first 100 chars): {}",
-          afterArray.substring(0, Math.min(100, afterArray.length())));
-
-      // Parse the array
-      ObjectMapper mapper = new ObjectMapper();
-      log.debug("About to parse with Jackson...");
-      List<CreateUserResponse> list = mapper.readValue(arrayJson, new TypeReference<>() {});
-      log.debug("Successfully parsed, list size: {}", list.size());
-
-      if (list.isEmpty()) {
+      List<CreateUserResponse> users =
+          new ObjectMapper().readValue(raw.substring(0, endOfArray + 1), new TypeReference<>() {});
+      if (users.isEmpty()) {
         log.warn("Keycloak response contained empty array");
         return null;
       }
 
-      // Extract the init-password from the malformed part if present
-      String initPassword = extractInitPassword(afterArray);
-      CreateUserResponse response = list.getFirst();
-
-      if (initPassword != null && response != null) {
-        log.debug("Extracted init-password from response: {}", initPassword);
-      }
-
-      return response;
+      return users.getFirst();
     } catch (Exception e) {
-      log.error("Failed to parse Keycloak user creation response", e);
-      log.error("Raw response length: {}", raw.length());
+      log.error(
+          "Failed to parse Keycloak user creation response ({})", e.getClass().getSimpleName());
       return null;
     }
   }
@@ -330,41 +244,5 @@ public class KeycloakClient {
     }
 
     return -1;
-  }
-
-  /**
-   * Extracts the init-password value from the malformed part of the response.
-   *
-   * @param remaining The part after the main array
-   * @return The password string, or null if not found
-   */
-  private String extractInitPassword(String remaining) {
-    try {
-      remaining = remaining.trim();
-
-      // Look for "init-password": "value"
-      int passwordStart = remaining.indexOf("\"init-password\"");
-      if (passwordStart == -1) {
-        return null;
-      }
-
-      // Find the opening quote of the password value
-      int valueStart = remaining.indexOf("\"", passwordStart + MALFORMED_KEY_LENGTH);
-      // "init-password"
-      if (valueStart == -1) {
-        return null;
-      }
-
-      // Find the closing quote (next quote after valueStart)
-      int valueEnd = remaining.indexOf("\"", valueStart + 1);
-      if (valueEnd == -1) {
-        return null;
-      }
-
-      return remaining.substring(valueStart + 1, valueEnd);
-    } catch (Exception e) {
-      log.warn("Could not extract init-password from response", e);
-      return null;
-    }
   }
 }

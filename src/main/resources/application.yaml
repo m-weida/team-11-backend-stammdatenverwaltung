@@ -18,7 +18,7 @@ spring:
 
 server:
   error:
-    include-message: always
+    include-message: never
 
 management:
   endpoints:

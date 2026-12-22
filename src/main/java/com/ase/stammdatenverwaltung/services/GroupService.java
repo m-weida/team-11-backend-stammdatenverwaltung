@@ -38,7 +38,11 @@ public class GroupService {
     Map<String, KeycloakUser> keycloakUserMap = fetchKeycloakUsers(students, withDetails);
 
     List<GroupDTO> groups =
-        students.stream().collect(Collectors.groupingBy(Student::getCohort)).entrySet().stream()
+        students.stream()
+            .filter(student -> student.getCohort() != null) // optional, and not a valid key
+            .collect(Collectors.groupingBy(Student::getCohort))
+            .entrySet()
+            .stream()
             .map(
                 entry -> {
                   List<StudentDTO> studentDTOs =

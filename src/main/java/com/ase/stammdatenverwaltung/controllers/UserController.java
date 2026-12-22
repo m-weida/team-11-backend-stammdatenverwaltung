@@ -21,7 +21,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -38,8 +37,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 /**
  * Controller for handling user-related requests. Provides endpoints for creating and retrieving
@@ -89,24 +86,8 @@ public class UserController {
   public ResponseEntity<Student> createStudent(@Valid @RequestBody CreateStudentRequest request) {
     log.debug(
         "POST /api/v1/users/students - Creating student with username: {}", request.getUsername());
-    try {
-      Student createdStudent = studentService.create(request);
-      return new ResponseEntity<>(createdStudent, HttpStatus.CREATED);
-    } catch (IllegalArgumentException e) {
-      log.warn("Failed to create student: invalid request data - {}", e.getMessage());
-      return ResponseEntity.badRequest().build();
-    } catch (IllegalStateException e) {
-      log.error(
-          "Failed to create student: external service error - {} ({})",
-          e.getMessage(),
-          e.getClass().getSimpleName());
-      log.debug("Failed to create student: external service error", e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    } catch (Exception e) {
-      log.error("Failed to create student: {} ({})", e.getMessage(), e.getClass().getSimpleName());
-      log.debug("Failed to create student", e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    Student createdStudent = studentService.create(request);
+    return new ResponseEntity<>(createdStudent, HttpStatus.CREATED);
   }
 
   @Operation(
@@ -137,21 +118,10 @@ public class UserController {
     log.debug("GET /api/v1/users - Authorization check passed");
     log.debug("  withDetails={}, userType={}", withDetails, userType);
 
-    try {
-      Flux<PersonDetailsDTO> users = personService.findAll(withDetails, userType);
-      List<PersonDetailsDTO> userList = users.collectList().block();
-      log.debug("Successfully retrieved {} users", userList != null ? userList.size() : 0);
-      return ResponseEntity.ok(userList);
-    } catch (Exception e) {
-      log.error(
-          "Error retrieving users with withDetails={} and userType={}: {} ({})",
-          withDetails,
-          userType,
-          e.getMessage(),
-          e.getClass().getSimpleName());
-      log.debug("Error retrieving users", e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    List<PersonDetailsDTO> users =
+        personService.findAll(withDetails, userType).collectList().block();
+    log.debug("Successfully retrieved {} users", users != null ? users.size() : 0);
+    return ResponseEntity.ok(users);
   }
 
   /**
@@ -182,24 +152,8 @@ public class UserController {
     log.debug(
         "POST /api/v1/users/employees - Creating employee with username: {}",
         request.getUsername());
-    try {
-      Employee createdEmployee = employeeService.create(request);
-      return new ResponseEntity<>(createdEmployee, HttpStatus.CREATED);
-    } catch (IllegalArgumentException e) {
-      log.warn("Failed to create employee: invalid request data - {}", e.getMessage());
-      return ResponseEntity.badRequest().build();
-    } catch (IllegalStateException e) {
-      log.error(
-          "Failed to create employee: external service error - {} ({})",
-          e.getMessage(),
-          e.getClass().getSimpleName());
-      log.debug("Failed to create employee: external service error", e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    } catch (Exception e) {
-      log.error("Failed to create employee: {} ({})", e.getMessage(), e.getClass().getSimpleName());
-      log.debug("Failed to create employee", e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    Employee createdEmployee = employeeService.create(request);
+    return new ResponseEntity<>(createdEmployee, HttpStatus.CREATED);
   }
 
   @Operation(
@@ -229,23 +183,7 @@ public class UserController {
       @Parameter(description = "Flag to include details from Keycloak", required = false)
           @RequestParam(defaultValue = "true")
           boolean withDetails) {
-
-    try {
-      Mono<PersonDetailsDTO> user = personService.findById(userId, withDetails);
-      PersonDetailsDTO userDetails = user.block();
-      return ResponseEntity.ok(userDetails);
-    } catch (EntityNotFoundException e) {
-      log.debug("User not found with ID: {}", userId);
-      return ResponseEntity.notFound().build();
-    } catch (Exception e) {
-      log.error(
-          "Error retrieving user with ID {}: {} ({})",
-          userId,
-          e.getMessage(),
-          e.getClass().getSimpleName());
-      log.debug("Error retrieving user with ID {}", userId, e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    return ResponseEntity.ok(personService.findById(userId, withDetails).block());
   }
 
   /**
@@ -286,32 +224,10 @@ public class UserController {
           String userId,
       @Valid @RequestBody UpdateUserRequest updateRequest) {
 
-    log.debug("PUT /api/v1/users/{} - Updating user with data: {}", userId, updateRequest);
-    try {
-      personService.updatePartial(userId, updateRequest);
-      log.debug("User partial update completed for ID: {}", userId);
-
-      PersonDetailsDTO result = personService.findById(userId, true).block();
-      log.info("Successfully updated user with ID: {}", userId);
-      return ResponseEntity.ok(result);
-
-    } catch (EntityNotFoundException e) {
-      log.warn("Failed to update user with ID {}: user not found - {}", userId, e.getMessage());
-      return ResponseEntity.notFound().build();
-
-    } catch (IllegalArgumentException e) {
-      log.warn("Failed to update user with ID {}: invalid data - {}", userId, e.getMessage());
-      return ResponseEntity.badRequest().build();
-
-    } catch (Exception e) {
-      log.error(
-          "Unexpected error while updating user with ID {}: {} ({})",
-          userId,
-          e.getMessage(),
-          e.getClass().getSimpleName());
-      log.debug("Unexpected error while updating user with ID {}", userId, e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    log.debug("PUT /api/v1/users/{} - Updating user", userId);
+    personService.updatePartial(userId, updateRequest);
+    log.info("Successfully updated user with ID: {}", userId);
+    return ResponseEntity.ok(personService.findById(userId, true).block());
   }
 
   /**
@@ -342,24 +258,8 @@ public class UserController {
     log.debug(
         "POST /api/v1/users/lecturers - Creating lecturer with username: {}",
         request.getUsername());
-    try {
-      Lecturer createdLecturer = lecturerService.create(request);
-      return new ResponseEntity<>(createdLecturer, HttpStatus.CREATED);
-    } catch (IllegalArgumentException e) {
-      log.warn("Failed to create lecturer: invalid request data - {}", e.getMessage());
-      return ResponseEntity.badRequest().build();
-    } catch (IllegalStateException e) {
-      log.error(
-          "Failed to create lecturer: external service error - {} ({})",
-          e.getMessage(),
-          e.getClass().getSimpleName());
-      log.debug("Failed to create lecturer: external service error", e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    } catch (Exception e) {
-      log.error("Failed to create lecturer: {} ({})", e.getMessage(), e.getClass().getSimpleName());
-      log.debug("Failed to create lecturer", e);
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    Lecturer createdLecturer = lecturerService.create(request);
+    return new ResponseEntity<>(createdLecturer, HttpStatus.CREATED);
   }
 
   /**
@@ -385,16 +285,11 @@ public class UserController {
       @Parameter(description = "ID of the user to delete", required = true) @PathVariable
           String userId) {
     log.debug("DELETE /api/v1/users/{} - Deleting user with ID {}", userId, userId);
-    try {
-      personService.deleteById(userId);
-      if (!bitfrostNotificationService.notifyUserDeletion(userId)) {
-        log.warn("Bitfrost notification failed for user deletion with ID {}", userId);
-      }
-      return ResponseEntity.noContent().build();
-    } catch (EntityNotFoundException e) {
-      log.warn("Failed to delete user with ID {}: {}", userId, e.getMessage());
-      return ResponseEntity.notFound().build();
+    personService.deleteById(userId);
+    if (!bitfrostNotificationService.notifyUserDeletion(userId)) {
+      log.warn("Bitfrost notification failed for user deletion with ID {}", userId);
     }
+    return ResponseEntity.noContent().build();
   }
 
   /**
@@ -424,15 +319,10 @@ public class UserController {
   public ResponseEntity<Void> deleteUserByIdLegacy(@Valid @RequestBody DeleteUserRequest request) {
     String id = request.getUserId();
     log.debug("POST /api/v1/users/delete - Deleting user with ID {} (legacy endpoint)", id);
-    try {
-      personService.deleteById(id);
-      if (!bitfrostNotificationService.notifyUserDeletion(id)) {
-        log.warn("Bitfrost notification failed for user deletion with ID {}", id);
-      }
-      return ResponseEntity.noContent().build();
-    } catch (EntityNotFoundException e) {
-      log.warn("Failed to delete user with ID {}: {}", id, e.getMessage());
-      return ResponseEntity.notFound().build();
+    personService.deleteById(id);
+    if (!bitfrostNotificationService.notifyUserDeletion(id)) {
+      log.warn("Bitfrost notification failed for user deletion with ID {}", id);
     }
+    return ResponseEntity.noContent().build();
   }
 }

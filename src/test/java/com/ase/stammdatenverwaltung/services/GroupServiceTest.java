@@ -69,4 +69,16 @@ class GroupServiceTest {
     assertThrows(
         EntityNotFoundException.class, () -> groupService.getGroupByName(groupName, false, false));
   }
+
+  @Test
+  void getAllGroupsShouldIgnoreStudentsWithoutCohort() {
+    Student withCohort = Student.builder().id("1").cohort("BIN-T23-F1").build();
+    Student withoutCohort = Student.builder().id("2").build();
+    when(studentRepository.findAll()).thenReturn(List.of(withCohort, withoutCohort));
+
+    GroupResponseDTO result = groupService.getAllGroups(false, true);
+
+    assertEquals(1, result.getGroupCount());
+    assertEquals("BIN-T23-F1", result.getGroups().getFirst().getName());
+  }
 }

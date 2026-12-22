@@ -1,11 +1,11 @@
 package com.ase.stammdatenverwaltung.security;
 
+import com.ase.stammdatenverwaltung.dto.ErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -99,11 +99,11 @@ public class RoleAwareAccessDeniedHandler implements AccessDeniedHandler {
     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 
     // Send JSON error response
-    final Map<String, Object> body =
-        Map.of(
-            "status", HttpStatus.FORBIDDEN.value(),
-            "error", "Forbidden",
-            "message", "Access denied - insufficient permissions to access this resource");
+    ErrorResponse body =
+        ErrorResponse.of(
+            HttpStatus.FORBIDDEN,
+            "Access denied - insufficient permissions to access this resource",
+            request);
 
     response.getWriter().write(objectMapper.writeValueAsString(body));
   }

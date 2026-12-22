@@ -15,7 +15,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,25 +29,47 @@ import com.ase.stammdatenverwaltung.services.EmployeeService;
 import com.ase.stammdatenverwaltung.services.LecturerService;
 import com.ase.stammdatenverwaltung.services.PersonService;
 import com.ase.stammdatenverwaltung.services.StudentService;
+import jakarta.persistence.EntityNotFoundException;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /** Error responses with the real security configuration, including method security. */
 @WebMvcTest(UserController.class)
 @Import(SecurityConfig.class)
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("Error responses")
 class ErrorResponseTest {
 
   private static final String USERS = "/api/v1/users";
+  private static final String VALID_STUDENT =
+      """
+      {
+        "username": "jane.doe@example.com",
+        "firstName": "Jane",
+        "lastName": "Doe",
+        "email": "jane.doe@example.com",
+        "dateOfBirth": "2000-01-01",
+        "address": "Example Street 1",
+        "phoneNumber": "+49 123 456789",
+        "matriculationNumber": "S1",
+        "studyStatus": "ENROLLED"
+      }
+      """;
 
   @Autowired private MockMvc mockMvc;
 
@@ -64,6 +88,109 @@ class ErrorResponseTest {
     return jwt()
         .jwt(token -> token.claim("groups", List.of(roles)))
         .authorities(new JwtAuthConverter());
+  }
+
+  private static void expectCommonStructure(ResultActions result, int status) throws Exception {
+    result
+        .andExpect(status().is(status))
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+        .andExpect(jsonPath("$.status").value(status))
+        .andExpect(jsonPath("$.error").isNotEmpty())
+        .andExpect(jsonPath("$.message").isNotEmpty())
+        .andExpect(jsonPath("$.endpoint").isNotEmpty())
+        .andExpect(jsonPath("$.method").isNotEmpty())
+        .andExpect(jsonPath("$.timestamp").isNumber());
+  }
+
+  @Test
+  @DisplayName("Every error has the same structure")
+  void everyErrorHasTheSameStructure() throws Exception {
+    RequestPostProcessor admin = userWithRoles("sau-admin");
+    when(jwtDecoder.decode("invalid")).thenThrow(new BadJwtException("Malformed token"));
+    when(personService.findById("missing", true))
+        .thenThrow(new EntityNotFoundException("Person not found"));
+    when(personService.updatePartial(anyString(), any()))
+        .thenThrow(new IllegalArgumentException("Unknown study status"));
+    when(studentService.create(any())).thenThrow(new IllegalStateException("Keycloak failed"));
+
+    expectCommonStructure(mockMvc.perform(get(USERS)), 401);
+    expectCommonStructure(
+        mockMvc
+            .perform(get(USERS).header("Authorization", "Bearer invalid"))
+            .andExpect(header().string("WWW-Authenticate", containsString("invalid_token"))),
+        401);
+    expectCommonStructure(mockMvc.perform(get(USERS).with(userWithRoles("other"))), 403);
+    expectCommonStructure(mockMvc.perform(get(USERS + "/missing").with(admin)), 404);
+    expectCommonStructure(
+        mockMvc
+            .perform(
+                put(USERS + "/42")
+                    .with(admin)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"study_status\": \"unknown\"}"))
+            .andExpect(jsonPath("$.message").value("Unknown study status")),
+        400);
+    expectCommonStructure(
+        mockMvc.perform(
+            post(USERS + "/students")
+                .with(admin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_STUDENT)),
+        500);
+  }
+
+  @Test
+  @DisplayName("Clients that do not ask for JSON get the same status, without details")
+  void otherAcceptHeadersKeepTheStatus() throws Exception {
+    when(personService.findById("missing", true))
+        .thenThrow(new EntityNotFoundException("Person not found"));
+    when(personService.findById("broken", true))
+        .thenThrow(new IllegalStateException("connection to db-host-01 failed"));
+
+    for (MediaType type : List.of(MediaType.TEXT_HTML, MediaType.IMAGE_PNG)) {
+      RequestPostProcessor admin = userWithRoles("sau-admin");
+      expectCommonStructure(mockMvc.perform(get(USERS + "/missing").with(admin).accept(type)), 404);
+      expectCommonStructure(
+          mockMvc
+              .perform(get(USERS + "/broken").with(admin).accept(type))
+              .andExpect(content().string(not(containsString("db-host-01")))),
+          500);
+    }
+  }
+
+  @Test
+  @DisplayName("Rejected personal data does not appear in the log")
+  void rejectedInputIsNotLogged(CapturedOutput output) throws Exception {
+    mockMvc
+        .perform(
+            put(USERS + "/42")
+                .with(userWithRoles("sau-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone_number\": \"private-phone\"}"))
+        .andExpect(status().isBadRequest());
+    mockMvc
+        .perform(
+            put(USERS + "/42")
+                .with(userWithRoles("sau-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date_of_birth\": \"private-date\"}"))
+        .andExpect(status().isBadRequest());
+
+    assertThat(output).contains("rejected with 400").doesNotContain("private-phone");
+    assertThat(output).doesNotContain("private-date");
+  }
+
+  @Test
+  @DisplayName("400 for a date of birth that is not in the past")
+  void currentDateOfBirthReturns400() throws Exception {
+    mockMvc
+        .perform(
+            put(USERS + "/42")
+                .with(userWithRoles("sau-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date_of_birth\": \"" + LocalDate.now() + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors.dateOfBirth").isNotEmpty());
   }
 
   @Test
