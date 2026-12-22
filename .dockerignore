@@ -44,7 +44,6 @@ data/
 # Ignore documentation that's not needed for runtime
 README.md
 *.md
-docs/
 
 # Ignore test files for production build
 src/test/
