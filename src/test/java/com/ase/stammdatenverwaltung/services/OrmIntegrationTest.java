@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +38,6 @@ import reactor.core.publisher.Mono;
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
-@Disabled("TODO: enable tests after fix")
 @DisplayName("ORM Integration Tests")
 class OrmIntegrationTest {
 
@@ -240,13 +238,13 @@ class OrmIntegrationTest {
     assertThat(personRepository.findById(lecturerId)).isEmpty();
   }
 
-  @Disabled("As long PersonService only usage are these test i will disable them.")
   @Test
   @DisplayName("Should query across inheritance hierarchy")
   void shouldQueryAcrossInheritanceHierarchy() {
     // Given - Create different types of persons
     Person person =
         Person.builder()
+            .id(UUID.randomUUID().toString())
             .dateOfBirth(LocalDate.of(1990, 1, 1))
             .address("Person Only Address")
             .phoneNumber("+49 111 111111")
@@ -346,7 +344,6 @@ class OrmIntegrationTest {
     verifyComplexQueries();
   }
 
-  @Disabled("As long PersonService only usage are these test i will disable them.")
   @Test
   @DisplayName("Should find persons by exact age correctly with real database")
   void shouldFindPersonsByExactAgeCorrectlyWithRealDatabase() {
@@ -354,6 +351,7 @@ class OrmIntegrationTest {
     LocalDate currentDate = LocalDate.now();
     Person person30 =
         Person.builder()
+            .id(UUID.randomUUID().toString())
             .dateOfBirth(currentDate.minusYears(30)) // Exactly 30 years old
             .address("Person 30 Address")
             .phoneNumber("+49 400 400400")
@@ -361,6 +359,7 @@ class OrmIntegrationTest {
 
     Person anotherPerson30 =
         Person.builder()
+            .id(UUID.randomUUID().toString())
             .dateOfBirth(
                 currentDate.minusYears(30).minusDays(100)) // Also 30 years old but different day
             .address("Another Person 30 Address")
@@ -369,6 +368,7 @@ class OrmIntegrationTest {
 
     Person person40 =
         Person.builder()
+            .id(UUID.randomUUID().toString())
             .dateOfBirth(currentDate.minusYears(40)) // 40 years old
             .address("Person 40 Address")
             .phoneNumber("+49 600 600600")
@@ -395,7 +395,6 @@ class OrmIntegrationTest {
     assertThat(personsAge50).isEmpty();
   }
 
-  @Disabled("As long PersonService only usage are these test i will disable them.")
   @Test
   @DisplayName("Should handle edge cases for age calculations with real database")
   void shouldHandleEdgeCasesForAgeCalculationsWithRealDatabase() {
@@ -405,6 +404,7 @@ class OrmIntegrationTest {
     // Person born exactly one year ago today
     Person personExactlyOneYear =
         Person.builder()
+            .id(UUID.randomUUID().toString())
             .dateOfBirth(currentDate.minusYears(1))
             .address("One Year Old Address")
             .phoneNumber("+49 700 700700")
@@ -413,6 +413,7 @@ class OrmIntegrationTest {
     // Person born one year ago but tomorrow (not yet had birthday this year)
     Person personAlmostOneYear =
         Person.builder()
+            .id(UUID.randomUUID().toString())
             .dateOfBirth(currentDate.minusYears(1).plusDays(1))
             .address("Almost One Year Old Address")
             .phoneNumber("+49 800 800800")
@@ -421,6 +422,7 @@ class OrmIntegrationTest {
     // Person born yesterday (0 years old)
     Person personYesterday =
         Person.builder()
+            .id(UUID.randomUUID().toString())
             .dateOfBirth(currentDate.minusDays(1))
             .address("Born Yesterday Address")
             .phoneNumber("+49 900 900900")

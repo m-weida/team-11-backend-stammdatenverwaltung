@@ -23,7 +23,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,11 +38,10 @@ class PersonServiceTest {
   @Mock private LecturerRepository lecturerRepository;
   @Mock private EmployeeRepository employeeRepository;
   @Mock private KeycloakClient keycloakClient;
-  @Mock private PersonDtoMapper personDtoMapper;
 
-  // Use real UpdateUserMapper because it's a stateless, pure component with no external
-  // dependencies. Tests that exercise update logic need its actual behavior to verify correct
-  // validation and mapping.
+  // Use the real mappers because they are stateless and have no external dependencies. The tests
+  // need their actual behavior to verify the mapping and validation.
+  private final PersonDtoMapper personDtoMapper = new PersonDtoMapper();
   private final UpdateUserMapper updateUserMapper = new UpdateUserMapper();
 
   private PersonService personService;
@@ -75,7 +73,6 @@ class PersonServiceTest {
   }
 
   @Test
-  @Disabled("TODO: Check why it is failing and implement the test correctly")
   @DisplayName("Should find person by ID when person exists (DTO)")
   void shouldFindPersonByIdWhenPersonExists() {
     // Given
@@ -105,7 +102,6 @@ class PersonServiceTest {
   }
 
   @Test
-  @Disabled("TODO: Check why it is failing and implement the test correctly")
   @DisplayName("Should find all persons (DTO list)")
   void shouldFindAllPersons() {
     // Given

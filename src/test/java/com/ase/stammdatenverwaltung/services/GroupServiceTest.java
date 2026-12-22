@@ -2,12 +2,14 @@ package com.ase.stammdatenverwaltung.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 import com.ase.stammdatenverwaltung.dto.GroupDTO;
 import com.ase.stammdatenverwaltung.dto.GroupResponseDTO;
 import com.ase.stammdatenverwaltung.entities.Student;
 import com.ase.stammdatenverwaltung.repositories.StudentRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -58,15 +60,13 @@ class GroupServiceTest {
   }
 
   @Test
-  void getGroupByNameShouldReturnNullForNonExistentGroup() {
+  void getGroupByNameShouldThrowForNonExistentGroup() {
     // Given
     String groupName = "NonExistentGroup";
     when(studentRepository.findByCohort(groupName)).thenReturn(Collections.emptyList());
 
     // When
-    GroupDTO result = groupService.getGroupByName(groupName, false, false);
-
-    // Then
-    assertNull(result);
+    assertThrows(
+        EntityNotFoundException.class, () -> groupService.getGroupByName(groupName, false, false));
   }
 }

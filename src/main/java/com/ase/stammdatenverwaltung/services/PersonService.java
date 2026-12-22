@@ -253,10 +253,11 @@ public class PersonService {
     String role;
     if (person instanceof Student) {
       role = "Area-3.Team-11." + permission + ".Student";
+    } else if (person instanceof Lecturer) {
+      // Has to come before Employee, because every lecturer is an employee as well.
+      role = "Area-3.Team-11." + permission + ".Lecturer";
     } else if (person instanceof Employee) {
       role = "Area-3.Team-11." + permission + ".Employee";
-    } else if (person instanceof Lecturer) {
-      role = "Area-3.Team-11." + permission + ".Lecturer";
     } else {
       log.debug("Unknown person type during permission check for user: {}", userId);
       return false;

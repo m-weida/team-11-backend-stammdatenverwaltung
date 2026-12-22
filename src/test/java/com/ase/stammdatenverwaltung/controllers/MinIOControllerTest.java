@@ -1,5 +1,7 @@
 package com.ase.stammdatenverwaltung.controllers;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -15,8 +17,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ase.stammdatenverwaltung.config.JwtConfigurationValidator;
 import com.ase.stammdatenverwaltung.dto.ProfilePictureData;
+import com.ase.stammdatenverwaltung.exceptions.ProfilePictureRetrievalException;
 import com.ase.stammdatenverwaltung.exceptions.ProfilePictureStorageException;
 import com.ase.stammdatenverwaltung.services.MinIOService;
+import io.minio.errors.ErrorResponseException;
+import io.minio.messages.ErrorResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +58,36 @@ class MinIOControllerTest {
       new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}; // PNG header
 
   // GET Profile Picture Tests
+
+  private static ProfilePictureRetrievalException storageError(String code) {
+    ErrorResponse response =
+        new ErrorResponse(code, "storage detail", "bucket", TEST_USER_ID, null, null, null);
+    return new ProfilePictureRetrievalException(
+        "Failed with storage detail",
+        TEST_USER_ID,
+        new ErrorResponseException(response, null, null));
+  }
+
+  @Test
+  @DisplayName("getProfilePicture_WhenPictureIsMissing_Returns404")
+  @WithMockUser
+  void getProfilePicture_WhenPictureIsMissing_Returns404() throws Exception {
+    when(minIOService.getProfilePicture(TEST_USER_ID)).thenThrow(storageError("NoSuchKey"));
+
+    mockMvc.perform(get(API_BASE_PATH + "/" + TEST_USER_ID)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  @DisplayName("getProfilePicture_WhenStorageFails_Returns500WithoutDetails")
+  @WithMockUser
+  void getProfilePicture_WhenStorageFails_Returns500WithoutDetails() throws Exception {
+    when(minIOService.getProfilePicture(TEST_USER_ID)).thenThrow(storageError("AccessDenied"));
+
+    mockMvc
+        .perform(get(API_BASE_PATH + "/" + TEST_USER_ID))
+        .andExpect(status().isInternalServerError())
+        .andExpect(content().string(not(containsString("storage detail"))));
+  }
 
   @Test
   @DisplayName("getProfilePicture_WithValidId_Returns200AndImageData")

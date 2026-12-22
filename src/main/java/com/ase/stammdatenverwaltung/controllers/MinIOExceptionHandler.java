@@ -3,22 +3,25 @@ package com.ase.stammdatenverwaltung.controllers;
 import com.ase.stammdatenverwaltung.exceptions.ProfilePictureDeletionException;
 import com.ase.stammdatenverwaltung.exceptions.ProfilePictureRetrievalException;
 import com.ase.stammdatenverwaltung.exceptions.ProfilePictureStorageException;
+import io.minio.errors.ErrorResponseException;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
 /**
- * Global exception handler for MinIO profile picture operations.
+ * Exception handler for MinIO profile picture operations.
  *
  * <p>Maps custom ProfilePicture* exceptions to appropriate HTTP status codes and error responses.
  * Only registered if MinIO is enabled via configuration.
  */
-@ControllerAdvice
+@ControllerAdvice(assignableTypes = MinIOController.class)
+@Order(0) // before the GlobalExceptionHandler, which covers every exception
 @Slf4j
 @ConditionalOnProperty(name = "minio.enabled", havingValue = "true", matchIfMissing = false)
 public class MinIOExceptionHandler {
@@ -44,14 +47,17 @@ public class MinIOExceptionHandler {
 
     HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
 
-    // If caused by "not found" (NoSuchKeyException), return 404
-    if (ex.getCause() != null && ex.getCause().getClass().getSimpleName().contains("NoSuchKey")) {
+    if (isMissingObject(ex)) {
       status = HttpStatus.NOT_FOUND;
     }
 
     Map<String, String> errorResponse = new HashMap<>();
     errorResponse.put("error", "Profile picture retrieval failed");
-    errorResponse.put("message", ex.getMessage());
+    errorResponse.put(
+        "message",
+        status == HttpStatus.NOT_FOUND
+            ? "No profile picture found"
+            : "The file storage is not available");
     errorResponse.put("userId", ex.getUserId());
 
     return ResponseEntity.status(status).body(errorResponse);
@@ -77,7 +83,7 @@ public class MinIOExceptionHandler {
 
     Map<String, String> errorResponse = new HashMap<>();
     errorResponse.put("error", "Profile picture storage failed");
-    errorResponse.put("message", ex.getMessage());
+    errorResponse.put("message", "The file storage is not available");
     errorResponse.put("userId", ex.getUserId());
 
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
@@ -104,14 +110,17 @@ public class MinIOExceptionHandler {
 
     HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
 
-    // If caused by "not found", return 404; otherwise 500
-    if (ex.getCause() != null && ex.getCause().getClass().getSimpleName().contains("NoSuchKey")) {
+    if (isMissingObject(ex)) {
       status = HttpStatus.NOT_FOUND;
     }
 
     Map<String, String> errorResponse = new HashMap<>();
     errorResponse.put("error", "Profile picture deletion failed");
-    errorResponse.put("message", ex.getMessage());
+    errorResponse.put(
+        "message",
+        status == HttpStatus.NOT_FOUND
+            ? "No profile picture found"
+            : "The file storage is not available");
     errorResponse.put("userId", ex.getUserId());
 
     return ResponseEntity.status(status).body(errorResponse);
@@ -158,5 +167,11 @@ public class MinIOExceptionHandler {
     errorResponse.put("message", "Failed to read uploaded file");
 
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+  }
+
+  /** MinIO reports every error with the same exception type and tells them apart by a code. */
+  private static boolean isMissingObject(Exception ex) {
+    return ex.getCause() instanceof ErrorResponseException cause
+        && "NoSuchKey".equals(cause.errorResponse().code());
   }
 }

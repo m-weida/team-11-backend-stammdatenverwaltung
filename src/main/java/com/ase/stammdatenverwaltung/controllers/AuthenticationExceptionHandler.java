@@ -3,6 +3,7 @@ package com.ase.stammdatenverwaltung.controllers;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -30,6 +31,7 @@ import org.springframework.web.context.request.WebRequest;
  * the filter chain.
  */
 @ControllerAdvice
+@Order(0) // before the GlobalExceptionHandler, which covers every exception
 @Slf4j
 public class AuthenticationExceptionHandler {
 

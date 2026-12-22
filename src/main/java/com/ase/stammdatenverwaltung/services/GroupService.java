@@ -7,6 +7,7 @@ import com.ase.stammdatenverwaltung.dto.KeycloakUser;
 import com.ase.stammdatenverwaltung.dto.StudentDTO;
 import com.ase.stammdatenverwaltung.entities.Student;
 import com.ase.stammdatenverwaltung.repositories.StudentRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,11 +64,12 @@ public class GroupService {
    * @param withDetails whether to fetch details from Keycloak
    * @param show_members whether to show all students of that group
    * @return a GroupDTO with name, studentCount and optionally all students
+   * @throws EntityNotFoundException if no student belongs to the group
    */
   public GroupDTO getGroupByName(String groupName, boolean withDetails, boolean show_members) {
     List<Student> students = studentRepository.findByCohort(groupName);
     if (students.isEmpty()) {
-      return null;
+      throw new EntityNotFoundException("Group not found: " + groupName);
     }
 
     Map<String, KeycloakUser> keycloakUserMap = fetchKeycloakUsers(students, withDetails);
