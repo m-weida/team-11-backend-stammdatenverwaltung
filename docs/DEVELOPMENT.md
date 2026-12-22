@@ -32,8 +32,8 @@ src/main/
 src/test/
 └── java/com/ase/stammdatenverwaltung/
     ├── controllers/          # Controller tests
-    ├── services/             # Service tests
-    └── integration/          # Integration tests
+    ├── security/             # Security tests
+    └── services/             # Service and database tests
 ```
 
 ---
@@ -500,13 +500,10 @@ void testUpdateUser_WhenUnauthorized_ThenReturns403() { }
 ./mvnw test
 
 # Specific test class
-./mvnw test -Dtest=UserControllerTest
+./mvnw test -Dtest=UserControllerDeleteTest
 
 # Specific test method
-./mvnw test -Dtest=UserControllerTest#testGetAllUsers
-
-# With coverage report
-./mvnw test jacoco:report
+./mvnw test -Dtest=UserControllerDeleteTest#deleteUserById_WithValidId_Returns204NoContent
 ```
 
 ---
@@ -613,7 +610,7 @@ logging:
 A: Create a new SQL file in `src/main/resources/db/migration/` following Flyway naming convention: `V###__description.sql`
 
 **Q: How do I run only integration tests?**
-A: Tests in `src/test/java/integration/` are automatically included. Filter with `-Dtest=*Integration`
+A: Run `./mvnw test -Dtest=OrmIntegrationTest`. All other runs include it as well
 
 **Q: Can I disable a checkstyle rule?**
 A: Only with justification. Add `@SuppressWarnings` or document in the PR why the rule should be ignored.

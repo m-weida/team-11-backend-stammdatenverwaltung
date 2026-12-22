@@ -376,11 +376,7 @@ void testGetUserById_WhenUserNotFound_ThenThrowException() {
 ./mvnw test
 
 # Specific test
-./mvnw test -Dtest=UserServiceTest
-
-# With coverage
-./mvnw test jacoco:report
-# View report: target/site/jacoco/index.html
+./mvnw test -Dtest=PersonServiceTest
 ```
 
 ---
