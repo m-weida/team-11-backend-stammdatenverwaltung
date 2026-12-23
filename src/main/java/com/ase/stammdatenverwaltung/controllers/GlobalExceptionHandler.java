@@ -2,13 +2,17 @@ package com.ase.stammdatenverwaltung.controllers;
 
 import com.ase.stammdatenverwaltung.dto.ErrorResponse;
 import com.ase.stammdatenverwaltung.exceptions.ProfilePictureException;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.minio.errors.ErrorResponseException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import java.lang.reflect.Field;
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -17,6 +21,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -36,6 +42,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @Slf4j
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+  /** Standard SQL code, the same in PostgreSQL and H2. */
+  private static final String UNIQUE_VIOLATION = "23505";
+
   /** Leaves these to Spring Security, which decides between 401 and 403. */
   @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
   public void rethrowSecurityException(RuntimeException ex) {
@@ -46,6 +55,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler({IllegalArgumentException.class, ConstraintViolationException.class})
   public ResponseEntity<Object> handleInvalidInput(RuntimeException ex, WebRequest request) {
     return respond(ex, HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+  }
+
+  /** Answers with 409 for a duplicate value and with 400 for other violated constraints. */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<Object> handleViolatedConstraint(
+      DataIntegrityViolationException ex, WebRequest request) {
+    boolean isDuplicate =
+        ex.getMostSpecificCause() instanceof SQLException cause
+            && UNIQUE_VIOLATION.equals(cause.getSQLState());
+
+    return isDuplicate
+        ? respond(ex, HttpStatus.CONFLICT, "A value is already used by another user", request)
+        : respond(ex, HttpStatus.BAD_REQUEST, "A value is not allowed", request);
+  }
+
+  /** Answers with 400 when an entity turns out to be invalid at the end of the transaction. */
+  @ExceptionHandler(TransactionSystemException.class)
+  public ResponseEntity<Object> handleFailedTransaction(
+      TransactionSystemException ex, WebRequest request) {
+    return ex.getRootCause() instanceof ConstraintViolationException
+        ? respond(ex, HttpStatus.BAD_REQUEST, "A value is not allowed", request)
+        : handleUnexpected(ex, request);
   }
 
   /** Answers with 400 for an unreadable upload. The base class covers uploads that are too big. */
@@ -89,13 +120,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       WebRequest request) {
     Map<String, String> fieldErrors = new LinkedHashMap<>();
     for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-      fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
+      fieldErrors.putIfAbsent(
+          requestFieldName(ex.getTarget(), error.getField()), error.getDefaultMessage());
     }
 
     ErrorResponse body =
         ErrorResponse.of(status, "Validation failed", servletRequest(request))
             .withErrors(fieldErrors);
     return handleExceptionInternal(ex, body, headers, status, request);
+  }
+
+  /** The name in the request can differ from the Java field, such as phone_number. */
+  private static String requestFieldName(Object target, String fieldName) {
+    Field field = target == null ? null : ReflectionUtils.findField(target.getClass(), fieldName);
+    JsonProperty property = field == null ? null : field.getAnnotation(JsonProperty.class);
+    return property == null ? fieldName : property.value();
   }
 
   /** Called by the base class for every exception it maps. */

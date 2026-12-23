@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("PersonService Tests")
@@ -38,6 +39,7 @@ class PersonServiceTest {
   @Mock private LecturerRepository lecturerRepository;
   @Mock private EmployeeRepository employeeRepository;
   @Mock private KeycloakClient keycloakClient;
+  @Mock private ObjectProvider<MinIOService> minIOService;
 
   // Use the real mappers because they are stateless and have no external dependencies. The tests
   // need their actual behavior to verify the mapping and validation.
@@ -60,7 +62,8 @@ class PersonServiceTest {
             employeeRepository,
             keycloakClient,
             personDtoMapper,
-            updateUserMapper);
+            updateUserMapper,
+            minIOService);
 
     testPerson =
         Person.builder()

@@ -63,7 +63,7 @@ jobs:
           cache: maven
 
       - name: Apply the migrations and run the database tests
-        run: ./mvnw --batch-mode --no-transfer-progress test -Dtest=OrmIntegrationTest
+        run: ./mvnw --batch-mode --no-transfer-progress test -Dtest='*IntegrationTest'
 
   image:
     runs-on: ubuntu-latest

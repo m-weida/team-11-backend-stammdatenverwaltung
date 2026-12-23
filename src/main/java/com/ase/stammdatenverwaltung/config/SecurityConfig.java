@@ -3,6 +3,7 @@ package com.ase.stammdatenverwaltung.config;
 import com.ase.stammdatenverwaltung.security.CustomAuthenticationEntryPoint;
 import com.ase.stammdatenverwaltung.security.JwtAuthConverter;
 import com.ase.stammdatenverwaltung.security.RoleAwareAccessDeniedHandler;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -43,6 +44,9 @@ public class SecurityConfig {
     http.authorizeHttpRequests(
             authz ->
                 authz
+                    // Otherwise, every error outside of the controllers would become a 401
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
                     // Allow public access to these endpoints in development
                     .requestMatchers(
                         "/actuator/**",
@@ -97,6 +101,9 @@ public class SecurityConfig {
     http.authorizeHttpRequests(
             authz ->
                 authz
+                    // Otherwise, every error outside of the controllers would become a 401
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
                     // Allow public access to these endpoints in tests
                     .requestMatchers(
                         "/actuator/**",
@@ -156,6 +163,9 @@ public class SecurityConfig {
     http.authorizeHttpRequests(
             authz ->
                 authz
+                    // Otherwise, every error outside of the controllers would become a 401
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
                     // Allow health endpoint access
                     .requestMatchers("/actuator/health")
                     .permitAll()

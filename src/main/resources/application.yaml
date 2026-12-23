@@ -1,6 +1,9 @@
 spring:
   application:
     name: stammdatenverwaltung
+  mvc:
+    # The messages can contain rejected personal data. GlobalExceptionHandler logs the errors.
+    log-resolved-exception: false
   profiles:
     active: dev
   jpa:
@@ -15,6 +18,11 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     validate-on-migrate: true
+
+logging:
+  level:
+    # Logs the values that violate a constraint. The exceptions themselves are still logged.
+    '[org.hibernate.engine.jdbc.spi.SqlExceptionHelper]': "OFF"
 
 server:
   error:

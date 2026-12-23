@@ -94,4 +94,12 @@ class KeycloakClientTest {
 
     assertThat(output).doesNotContain("top-secret");
   }
+
+  @Test
+  @DisplayName("An empty answer means that the user is unknown")
+  void emptyAnswerReturnsNoUsers() {
+    respond("/userapi/v1/user", "application/json", "");
+
+    assertThat(client.findUserById("42").block(TIMEOUT)).isEmpty();
+  }
 }

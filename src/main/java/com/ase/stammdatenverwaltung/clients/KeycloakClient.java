@@ -96,6 +96,7 @@ public class KeycloakClient {
                         })
                     .bodyToMono(String.class)
                     .map(this::parseFindUserByIdResponse)
+                    .defaultIfEmpty(Collections.emptyList())
                     .onErrorResume(
                         error -> {
                           log.warn(

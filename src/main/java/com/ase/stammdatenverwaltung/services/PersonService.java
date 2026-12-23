@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -47,6 +48,7 @@ public class PersonService {
   private final KeycloakClient keycloakClient;
   private final PersonDtoMapper personDtoMapper;
   private final UpdateUserMapper updateUserMapper;
+  private final ObjectProvider<MinIOService> minIOService; // only if MinIO is enabled
 
   /**
    * Finds all persons and optionally enriches them with data from Keycloak.
@@ -215,7 +217,8 @@ public class PersonService {
   }
 
   /**
-   * Deletes a person by their ID.
+   * Deletes a person by their ID, together with the profile picture. If the picture cannot be
+   * deleted, the person remains, so that the request can be repeated.
    *
    * @param id The ID of the person to delete.
    */
@@ -225,6 +228,7 @@ public class PersonService {
       throw new EntityNotFoundException("Person not found with ID: " + id);
     }
     personRepository.deleteById(id);
+    minIOService.ifAvailable(pictures -> pictures.deleteProfilePicture(id));
     log.info("Successfully deleted person with ID: {}", id);
   }
 

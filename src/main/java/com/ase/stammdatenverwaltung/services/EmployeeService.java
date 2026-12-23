@@ -55,8 +55,7 @@ public class EmployeeService {
     CreateUserResponse keycloakResponse = keycloakClient.createUser(keycloakRequest).block();
 
     if (keycloakResponse == null || keycloakResponse.getId() == null) {
-      throw new IllegalStateException(
-          "Failed to create user in Keycloak for username: " + request.getUsername());
+      throw new IllegalStateException("Failed to create user in Keycloak");
     }
 
     // Create employee entity with Keycloak user ID

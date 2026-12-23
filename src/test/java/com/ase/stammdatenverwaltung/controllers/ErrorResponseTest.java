@@ -190,7 +190,7 @@ class ErrorResponseTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"date_of_birth\": \"" + LocalDate.now() + "\"}"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.errors.dateOfBirth").isNotEmpty());
+        .andExpect(jsonPath("$.errors.date_of_birth").isNotEmpty());
   }
 
   @Test
