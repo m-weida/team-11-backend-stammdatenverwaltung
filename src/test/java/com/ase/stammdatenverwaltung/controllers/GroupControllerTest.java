@@ -10,8 +10,8 @@ import com.ase.stammdatenverwaltung.dto.GroupDTO;
 import com.ase.stammdatenverwaltung.dto.GroupResponseDTO;
 import com.ase.stammdatenverwaltung.dto.StudentDTO;
 import com.ase.stammdatenverwaltung.services.GroupService;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.Collections;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -29,14 +29,13 @@ class GroupControllerTest {
   @MockitoBean private JwtConfigurationValidator jwtConfigurationValidator;
 
   @Test
-  @Disabled("TODO: enable test after fix")
   @WithMockUser
   void getAllGroupsShouldReturnListOfGroups() throws Exception {
     // Given
     StudentDTO student1 = new StudentDTO();
     GroupDTO group1 = new GroupDTO("BIN-T23 F3", 1, Collections.singletonList(student1));
     GroupResponseDTO response = new GroupResponseDTO(1, Collections.singletonList(group1));
-    when(groupService.getAllGroups(false, false)).thenReturn(response);
+    when(groupService.getAllGroups(true, true)).thenReturn(response);
 
     // When & Then
     mockMvc
@@ -49,14 +48,13 @@ class GroupControllerTest {
   }
 
   @Test
-  @Disabled("TODO: enable test after fix")
   @WithMockUser
   void getGroupByNameShouldReturnGroup() throws Exception {
     // Given
     String groupName = "BIN-T23 F3";
     StudentDTO student1 = new StudentDTO();
     GroupDTO group = new GroupDTO(groupName, 1, Collections.singletonList(student1));
-    when(groupService.getGroupByName(groupName, false, false)).thenReturn(group);
+    when(groupService.getGroupByName(groupName, true, true)).thenReturn(group);
 
     // When & Then
     mockMvc
@@ -72,9 +70,10 @@ class GroupControllerTest {
   void getGroupByNameShouldReturnNotFound() throws Exception {
     // Given
     String groupName = "NonExistentGroup";
-    when(groupService.getGroupByName(groupName, false, false)).thenReturn(null);
+    when(groupService.getGroupByName(groupName, true, true))
+        .thenThrow(new EntityNotFoundException("Group not found: " + groupName));
 
     // When & Then
-    mockMvc.perform(get("/api/v1/group/{groupName}", groupName)).andExpect(status().isOk());
+    mockMvc.perform(get("/api/v1/group/{groupName}", groupName)).andExpect(status().isNotFound());
   }
 }

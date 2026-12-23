@@ -3,6 +3,7 @@ package com.ase.stammdatenverwaltung.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,12 +24,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("PersonService Tests")
@@ -39,11 +41,11 @@ class PersonServiceTest {
   @Mock private LecturerRepository lecturerRepository;
   @Mock private EmployeeRepository employeeRepository;
   @Mock private KeycloakClient keycloakClient;
-  @Mock private PersonDtoMapper personDtoMapper;
+  @Mock private ObjectProvider<MinIOService> minIOService;
 
-  // Use real UpdateUserMapper because it's a stateless, pure component with no external
-  // dependencies. Tests that exercise update logic need its actual behavior to verify correct
-  // validation and mapping.
+  // Use the real mappers because they are stateless and have no external dependencies. The tests
+  // need their actual behavior to verify the mapping and validation.
+  private final PersonDtoMapper personDtoMapper = new PersonDtoMapper();
   private final UpdateUserMapper updateUserMapper = new UpdateUserMapper();
 
   private PersonService personService;
@@ -62,7 +64,8 @@ class PersonServiceTest {
             employeeRepository,
             keycloakClient,
             personDtoMapper,
-            updateUserMapper);
+            updateUserMapper,
+            minIOService);
 
     testPerson =
         Person.builder()
@@ -75,7 +78,6 @@ class PersonServiceTest {
   }
 
   @Test
-  @Disabled("TODO: Check why it is failing and implement the test correctly")
   @DisplayName("Should find person by ID when person exists (DTO)")
   void shouldFindPersonByIdWhenPersonExists() {
     // Given
@@ -105,7 +107,6 @@ class PersonServiceTest {
   }
 
   @Test
-  @Disabled("TODO: Check why it is failing and implement the test correctly")
   @DisplayName("Should find all persons (DTO list)")
   void shouldFindAllPersons() {
     // Given
@@ -322,8 +323,11 @@ class PersonServiceTest {
     personService.deleteById("1");
 
     // Then
-    verify(personRepository).existsById("1");
-    verify(personRepository).deleteById("1");
+    // The picture cannot be restored, so the database has to accept the deletion first.
+    InOrder order = inOrder(personRepository, minIOService);
+    order.verify(personRepository).deleteById("1");
+    order.verify(personRepository).flush();
+    order.verify(minIOService).ifAvailable(any());
   }
 
   @Test

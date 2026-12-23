@@ -1,10 +1,13 @@
 package com.ase.stammdatenverwaltung.services;
 
 import com.ase.stammdatenverwaltung.clients.KeycloakClient;
+import com.ase.stammdatenverwaltung.constants.ValidationConstants;
 import com.ase.stammdatenverwaltung.dto.CreateStudentRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse;
 import com.ase.stammdatenverwaltung.entities.Student;
+import com.ase.stammdatenverwaltung.exceptions.DuplicateValueException;
+import com.ase.stammdatenverwaltung.exceptions.InvalidInputException;
 import com.ase.stammdatenverwaltung.model.KeycloakGroup;
 import com.ase.stammdatenverwaltung.repositories.StudentRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -28,8 +31,6 @@ import org.springframework.validation.annotation.Validated;
 @Slf4j
 public class StudentService {
 
-  private static final int MAX_SEMESTER_COUNT = 20;
-
   private final StudentRepository studentRepository;
   private final KeycloakClient keycloakClient;
 
@@ -44,6 +45,9 @@ public class StudentService {
     log.debug(
         "Creating new student with matriculation number: {}", request.getMatriculationNumber());
 
+    // Has to come first, because the Keycloak account would remain after a rejection.
+    validateForCreation(request);
+
     // Create user in Keycloak with student group
     CreateUserRequest keycloakRequest =
         CreateUserRequest.builder()
@@ -57,8 +61,7 @@ public class StudentService {
     CreateUserResponse keycloakResponse = keycloakClient.createUser(keycloakRequest).block();
 
     if (keycloakResponse == null || keycloakResponse.getId() == null) {
-      throw new IllegalStateException(
-          "Failed to create user in Keycloak for username: " + request.getUsername());
+      throw new IllegalStateException("Failed to create user in Keycloak");
     }
 
     // Create student entity with Keycloak user ID
@@ -76,7 +79,6 @@ public class StudentService {
             .cohort(request.getCohort())
             .build();
 
-    validateStudentForCreation(student);
     Student savedStudent = studentRepository.save(student);
     log.info(
         "Successfully created student with ID: {} and matriculation number: {}",
@@ -259,34 +261,19 @@ public class StudentService {
     return studentRepository.countByCohort(cohort);
   }
 
-  /**
-   * Validate student data for creation.
-   *
-   * @param student the student to validate
-   * @throws IllegalArgumentException if validation fails
-   */
-  private void validateStudentForCreation(Student student) {
-    if (studentRepository.existsByMatriculationNumber(student.getMatriculationNumber())) {
-      throw new IllegalArgumentException(
-          "Student with matriculation number "
-              + student.getMatriculationNumber()
-              + " already exists");
+  private void validateForCreation(CreateStudentRequest request) {
+    String matriculationNumber = request.getMatriculationNumber();
+    if (studentRepository.existsByMatriculationNumber(matriculationNumber)) {
+      throw new DuplicateValueException(
+          "Student with matriculation number " + matriculationNumber + " already exists");
     }
-    validateStudentData(student);
-  }
 
-  /**
-   * Validate student data for business rules.
-   *
-   * @param student the student to validate
-   * @throws IllegalArgumentException if validation fails
-   */
-  private void validateStudentData(Student student) {
-    if (student.getSemester() != null && student.getSemester() < 1) {
-      throw new IllegalArgumentException("Semester must be positive");
+    Integer semester = request.getSemester();
+    if (semester != null && semester < 1) {
+      throw new InvalidInputException("Semester must be positive");
     }
-    if (student.getSemester() != null && student.getSemester() > MAX_SEMESTER_COUNT) {
-      throw new IllegalArgumentException("Semester cannot exceed " + MAX_SEMESTER_COUNT);
+    if (semester != null && semester > ValidationConstants.MAX_SEMESTER) {
+      throw new InvalidInputException("Semester cannot exceed " + ValidationConstants.MAX_SEMESTER);
     }
   }
 }

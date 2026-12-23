@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.ase.stammdatenverwaltung.clients.KeycloakClient;
@@ -204,20 +205,13 @@ class StudentServiceTest {
             .matriculationNumber("S2023001")
             .build();
 
-    // Mock Keycloak response
-    com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse keycloakResponse =
-        new com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse();
-    keycloakResponse.setId("keycloak-id");
-
-    when(keycloakClient.createUser(
-            any(com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest.class)))
-        .thenReturn(reactor.core.publisher.Mono.just(keycloakResponse));
     when(studentRepository.existsByMatriculationNumber("S2023001")).thenReturn(true);
 
     // When & Then
     assertThatThrownBy(() -> studentService.create(request))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Student with matriculation number S2023001 already exists");
+    verifyNoInteractions(keycloakClient);
   }
 
   @Test
@@ -234,20 +228,13 @@ class StudentServiceTest {
             .semester(0)
             .build();
 
-    // Mock Keycloak response
-    com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse keycloakResponse =
-        new com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse();
-    keycloakResponse.setId("keycloak-id");
-
-    when(keycloakClient.createUser(
-            any(com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest.class)))
-        .thenReturn(reactor.core.publisher.Mono.just(keycloakResponse));
     when(studentRepository.existsByMatriculationNumber("S2023004")).thenReturn(false);
 
     // When & Then
     assertThatThrownBy(() -> studentService.create(request))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Semester must be positive");
+    verifyNoInteractions(keycloakClient);
   }
 
   @Test
@@ -264,20 +251,13 @@ class StudentServiceTest {
             .semester(21)
             .build();
 
-    // Mock Keycloak response
-    com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse keycloakResponse =
-        new com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse();
-    keycloakResponse.setId("keycloak-id");
-
-    when(keycloakClient.createUser(
-            any(com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest.class)))
-        .thenReturn(reactor.core.publisher.Mono.just(keycloakResponse));
     when(studentRepository.existsByMatriculationNumber("S2023005")).thenReturn(false);
 
     // When & Then
     assertThatThrownBy(() -> studentService.create(request))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Semester cannot exceed 20");
+    verifyNoInteractions(keycloakClient);
   }
 
   @Test

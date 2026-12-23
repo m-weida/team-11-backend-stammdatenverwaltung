@@ -2,12 +2,14 @@ package com.ase.stammdatenverwaltung.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 import com.ase.stammdatenverwaltung.dto.GroupDTO;
 import com.ase.stammdatenverwaltung.dto.GroupResponseDTO;
 import com.ase.stammdatenverwaltung.entities.Student;
 import com.ase.stammdatenverwaltung.repositories.StudentRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -58,15 +60,25 @@ class GroupServiceTest {
   }
 
   @Test
-  void getGroupByNameShouldReturnNullForNonExistentGroup() {
+  void getGroupByNameShouldThrowForNonExistentGroup() {
     // Given
     String groupName = "NonExistentGroup";
     when(studentRepository.findByCohort(groupName)).thenReturn(Collections.emptyList());
 
     // When
-    GroupDTO result = groupService.getGroupByName(groupName, false, false);
+    assertThrows(
+        EntityNotFoundException.class, () -> groupService.getGroupByName(groupName, false, false));
+  }
 
-    // Then
-    assertNull(result);
+  @Test
+  void getAllGroupsShouldIgnoreStudentsWithoutCohort() {
+    Student withCohort = Student.builder().id("1").cohort("BIN-T23-F1").build();
+    Student withoutCohort = Student.builder().id("2").build();
+    when(studentRepository.findAll()).thenReturn(List.of(withCohort, withoutCohort));
+
+    GroupResponseDTO result = groupService.getAllGroups(false, true);
+
+    assertEquals(1, result.getGroupCount());
+    assertEquals("BIN-T23-F1", result.getGroups().getFirst().getName());
   }
 }

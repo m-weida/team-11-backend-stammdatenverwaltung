@@ -2,8 +2,10 @@ package com.ase.stammdatenverwaltung.dto;
 
 import com.ase.stammdatenverwaltung.constants.ValidationConstants;
 import com.ase.stammdatenverwaltung.entities.Student;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -37,7 +39,10 @@ public class CreateStudentRequest extends PersonRequest {
               + " characters")
   private String degreeProgram;
 
-  @Positive(message = "Semester must be positive") private Integer semester;
+  @Positive(message = "Semester must be positive") @Max(
+      value = ValidationConstants.MAX_SEMESTER,
+      message = "Semester cannot exceed " + ValidationConstants.MAX_SEMESTER)
+  private Integer semester;
 
   @NotNull(message = "Study status is required") private Student.StudyStatus studyStatus;
 
@@ -47,5 +52,8 @@ public class CreateStudentRequest extends PersonRequest {
           "Cohort identifier cannot exceed "
               + ValidationConstants.MAX_COHORT_LENGTH
               + " characters")
+  @Pattern(
+      regexp = ValidationConstants.COHORT_NO_WHITESPACE_PATTERN,
+      message = "Cohort cannot contain whitespaces")
   private String cohort;
 }

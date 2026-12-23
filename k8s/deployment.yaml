@@ -83,9 +83,3 @@ spec:
                 secretKeyRef:
                   name: bitfrost-secret
                   key: BITFROST_PROJECT_SECRET
-            # NOTE: The Ingress in this overlay contains a rewrite-target annotation
-            # (traefik.ingress.kubernetes.io/rewrite-target: /) which rewrites requests
-            # from /api -> /. Because of that, the application will receive requests
-            # at the root path and must NOT set server.servlet.context-path=/api.
-            # If you prefer the application to serve under /api, remove the rewrite
-            # annotation from the Ingress and then set SERVER_SERVLET_CONTEXT_PATH=/api here.

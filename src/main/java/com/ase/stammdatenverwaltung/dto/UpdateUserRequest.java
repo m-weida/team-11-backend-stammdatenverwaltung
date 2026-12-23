@@ -2,6 +2,8 @@ package com.ase.stammdatenverwaltung.dto;
 
 import com.ase.stammdatenverwaltung.constants.ValidationConstants;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -27,6 +29,7 @@ public class UpdateUserRequest {
   // ========== PERSON BASE FIELDS ==========
 
   @JsonProperty("date_of_birth")
+  @Past(message = "Date of birth must be in the past")
   private LocalDate dateOfBirth;
 
   @JsonProperty("address")
@@ -72,12 +75,18 @@ public class UpdateUserRequest {
   private String degreeProgram;
 
   @JsonProperty("semester")
-  @Positive(message = "Semester must be positive") private Integer semester;
+  @Positive(message = "Semester must be positive") @Max(
+      value = ValidationConstants.MAX_SEMESTER,
+      message = "Semester cannot exceed " + ValidationConstants.MAX_SEMESTER)
+  private Integer semester;
 
   @JsonProperty("study_status")
   private String studyStatus;
 
   @JsonProperty("cohort")
+  @Size(
+      max = ValidationConstants.MAX_COHORT_LENGTH,
+      message = "Cohort cannot exceed " + ValidationConstants.MAX_COHORT_LENGTH + " characters")
   @Pattern(
       regexp = ValidationConstants.COHORT_NO_WHITESPACE_PATTERN,
       message = "Cohort cannot contain whitespaces")

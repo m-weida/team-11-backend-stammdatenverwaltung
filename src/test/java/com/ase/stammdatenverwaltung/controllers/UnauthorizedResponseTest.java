@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class AuthenticationExceptionHandlerTest {
+class UnauthorizedResponseTest {
 
   @Autowired private MockMvc mockMvc;
 

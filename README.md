@@ -1,450 +1,59 @@
-# Stammdatenverwaltung - Master Data Management Service
+# Master data service
 
-A Spring Boot 3.5.7 backend service for managing master data (students, employees, lecturers, and groups) in the SAU Portal ecosystem. Built with Java 21, PostgreSQL, OAuth2/Keycloak authentication, and comprehensive API documentation.
+[![CI](https://github.com/m-weida/team-11-backend-stammdatenverwaltung/actions/workflows/ci.yml/badge.svg)](https://github.com/m-weida/team-11-backend-stammdatenverwaltung/actions/workflows/ci.yml)
 
-**Repository**: [team-11-backend-stammdatenverwaltung](https://github.com/Agile-Software-Engineering-25/team-11-backend-stammdatenverwaltung)  
-**Organization**: [Agile Software Engineering 25](https://github.com/Agile-Software-Engineering-25)
+A Spring Boot service that manages the students, employees, lecturers and student groups of a university. It was built as one part of a campus portal in a university course with around 100 students.
 
----
+**Stack:** Java 21, Spring Boot 3.5, Spring Security with Keycloak (OAuth2/JWT), PostgreSQL, Flyway, MinIO, Docker, Kubernetes
 
-## 🚀 Quick Start
+Fork of [Agile-Software-Engineering-25/team-11-backend-stammdatenverwaltung](https://github.com/Agile-Software-Engineering-25/team-11-backend-stammdatenverwaltung).
 
-### Prerequisites
+## How it works
 
-- **Java 21** (or later)
-- **Maven 3.8+**
-- **Docker** & **Docker Compose** (for containerized deployment)
-- **PostgreSQL 15** (for production; H2 for development)
+```mermaid
+flowchart LR
+  client[Other services and frontends] -->|JWT| api[REST API]
+  api --> security{Role for this user type?}
+  security -->|yes| services[Services]
+  security -->|no| denied[403]
+  services --> db[(PostgreSQL)]
+  services --> minio[(MinIO: profile pictures)]
+  services -->|create and look up users| keycloak[Keycloak]
+  services -->|user deleted| broker[Message broker]
+```
 
-### Local Development Setup
+- Keycloak holds the login and name of a user, this service the rest. Both use the same ID.
+- `Student` and `Employee` extend `Person`, and `Lecturer` extends `Employee`. Each type has its own table.
+- Permissions depend on the type of the user. Changing a lecturer needs `Area-3.Team-11.Write.Lecturer`.
 
-1. **Clone the repository**
+## Run it
 
-   ```bash
-   git clone https://github.com/Agile-Software-Engineering-25/team-11-backend-stammdatenverwaltung.git
-   cd team-11-backend-stammdatenverwaltung
-   ```
-
-2. **Build the project**
-
-   ```bash
-   ./mvnw clean package
-   ```
-
-3. **Run tests**
-
-   ```bash
-   ./mvnw test
-   ```
-
-4. **Start the application**
-
-   ```bash
-   ./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=dev"
-   ```
-
-5. **Access the application**
-   - API Base: `http://localhost:8080/api/v1`
-   - Swagger UI: `http://localhost:8080/swagger-ui.html`
-   - API Docs: `http://localhost:8080/api-docs`
-   - Health Check: `http://localhost:8080/actuator/health`
-
-### Docker Deployment
+You need Java 21. The development profile uses an in-memory database with sample data.
 
 ```bash
-# Start services with Docker Compose
-docker-compose up -d
-
-# Access the running application
-curl http://localhost:8080/api/v1/users
+./mvnw spring-boot:run
 ```
 
----
+The API documentation is at http://localhost:8080/swagger-ui.html.
 
-## 📋 Project Structure
+To use PostgreSQL and the production profile, copy `.env.example` to `.env`, adjust the values and run `docker compose up --build`.
 
-```
-src/main/java/com/ase/stammdatenverwaltung/
-├── controllers/           # REST API endpoints
-├── services/             # Business logic
-├── repositories/         # Database access layer
-├── entities/             # JPA entities (Person, Student, Employee, Lecturer)
-├── dto/                  # Data Transfer Objects
-├── mapper/               # Entity to DTO mappers
-├── config/               # Spring Boot configuration classes
-├── security/             # JWT and authentication handling
-├── clients/              # External service clients
-├── components/           # Reusable Spring components
-├── constants/            # Application constants
-└── model/                # Domain models
+The endpoints need a token from a Keycloak server, with the roles in the `groups` claim. To use your own, set all `KEYCLOAK_` variables from `.env.example`. Creating users also needs the user API of the course, which is not part of this repository.
 
-src/main/resources/
-├── db/migration/         # Flyway database migrations
-│   ├── common/          # Shared migrations
-│   ├── h2/              # H2-specific migrations
-│   └── postgresql/      # PostgreSQL-specific migrations
-├── application.yaml      # Default configuration
-├── application-dev.yaml  # Development profile
-├── application-prod.yaml # Production profile
-└── application-test.yaml # Test profile
-```
+## API
 
----
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/users` | List users, optionally by `userType` |
+| `GET` `PUT` `DELETE` | `/api/v1/users/{id}` | Read, change or delete a user |
+| `POST` | `/api/v1/users/students`, `/employees`, `/lecturers` | Create a user |
+| `GET` | `/api/v1/group`, `/api/v1/group/{name}` | List student groups or read one |
+| `GET` `POST` `DELETE` | `/api/v1/profile-picture/{id}` | Read, set or delete a profile picture |
 
-## 🔑 Key Features
-
-### User Management
-
-- **Person API** (`/api/v1/users`): Manage persons (students, employees, lecturers)
-  - Create students, employees, lecturers
-  - Retrieve user details
-  - Update user information
-  - Delete users
-
-### Group Management
-
-- **Group API** (`/api/v1/group`): Manage student groups
-  - List all student groups
-  - Get group details by name
-  - Retrieve group members with Keycloak integration
-
-### Authentication & Authorization
-
-- **OAuth2 with Keycloak**: Secure API endpoints with JWT tokens
-- **JWT Token Validation**: Custom JWT converter with `UserInformationJWT` utility class for extracting user data
-- **Method-Level Security**: `@PreAuthorize` annotations enforce role-based access control on endpoints
-- **Enhanced Error Handling**: `RoleAwareAccessDeniedHandler` logs user roles when authorization fails for debugging
-- **Keycloak Integration**: External user identity provider with role mapping
-- **Supported Roles**:
-  - `Area-3.Team-11.Read.*` / `Area-3.Team-11.Write.*` / `Area-3.Team-11.Delete.*`: Fine-grained resource permissions
-  - `sau-admin`: Administrator privileges
-  - `university-administrative-staff`: University staff access
-
-### Examples (Development Only)
-
-- **Example API** (`/api/v1/examples`): Demonstration endpoints
-  - CRUD operations on example entities
-  - Only available in `dev` profile
-  - Shows best practices for controller/service implementation
-
-### API Documentation
-
-- **Swagger UI**: Interactive API documentation
-- **OpenAPI 3.0**: Machine-readable API specification
-- **Springdoc**: Automatic OpenAPI schema generation
-
-### Database
-
-- **Flyway**: Database migration and versioning
-- **Multi-Database Support**:
-  - **H2** for development (in-memory)
-  - **PostgreSQL 15** for production
-- **JPA/Hibernate**: ORM for entity management
-
----
-
-## 🔐 Authentication & Security
-
-### Configuration (Environment Variables)
+## Test it
 
 ```bash
-# Keycloak Configuration
-KEYCLOAK_CLIENT_SECRET=your-client-secret
-SPRING_PROFILES_ACTIVE=prod
-
-# Database Configuration
-DATABASE_URL=jdbc:postgresql://postgres:5432/stammdatenverwaltung
-DATABASE_USERNAME=postgres
-DATABASE_PASSWORD=your-password
-```
-
-### Authorization Roles
-
-- `Area-3.Team-11.Read.User`: Read user data
-- `sau-admin`: Administrator privileges
-- `university-administrative-staff`: University staff
-
----
-
-## 🗄️ Database
-
-### Supported Profiles
-
-- **dev**: H2 in-memory database
-- **prod**: PostgreSQL 15
-- **test**: H2 in-memory for testing
-
-### Migration Tool
-
-**Flyway** handles automatic database schema migrations from `src/main/resources/db/migration/`
-
-```bash
-# Flyway configuration
-flyway.locations=classpath:db/migration
-flyway.baselineOnMigrate=true
-flyway.validateOnMigrate=true
-```
-
----
-
-## 📚 API Endpoints
-
-### Users (`/api/v1/users`)
-
-| Method   | Endpoint     | Description         | Required Role                                  |
-| -------- | ------------ | ------------------- | ---------------------------------------------- |
-| `GET`    | `/`          | Get all persons     | `Area-3.Team-11.Read.*` or `sau-admin`         |
-| `GET`    | `/{id}`      | Get person by ID    | `Area-3.Team-11.Read.*` or `sau-admin`         |
-| `POST`   | `/students`  | Create new student  | `Area-3.Team-11.Write.Student` or `sau-admin`  |
-| `POST`   | `/employees` | Create new employee | `Area-3.Team-11.Write.Employee` or `sau-admin` |
-| `POST`   | `/lecturers` | Create new lecturer | `Area-3.Team-11.Write.Lecturer` or `sau-admin` |
-| `PUT`    | `/{id}`      | Update person       | `Area-3.Team-11.Write.*` or `sau-admin`        |
-| `DELETE` | `/{id}`      | Delete person       | `Area-3.Team-11.Delete.*` or `sau-admin`       |
-
-### Groups (`/api/v1/group`)
-
-| Method | Endpoint       | Description       | Required Role                                |
-| ------ | -------------- | ----------------- | -------------------------------------------- |
-| `GET`  | `/`            | Get all groups    | `Area-3.Team-11.Read.User` or `sau-admin`    |
-| `GET`  | `/{groupName}` | Get group by name | `Area-3.Team-11.Read.Student` or `sau-admin` |
-
-### Examples (`/api/v1/examples`) - Dev Only
-
-| Method   | Endpoint | Description       |
-| -------- | -------- | ----------------- |
-| `GET`    | `/`      | List all examples |
-| `GET`    | `/{id}`  | Get example by ID |
-| `POST`   | `/`      | Create example    |
-| `PUT`    | `/{id}`  | Update example    |
-| `DELETE` | `/{id}`  | Delete example    |
-
-### Health & Monitoring
-
-| Endpoint            | Description               |
-| ------------------- | ------------------------- |
-| `/actuator/health`  | Application health status |
-| `/actuator/metrics` | Application metrics       |
-| `/api-docs`         | OpenAPI specification     |
-| `/swagger-ui.html`  | Swagger UI                |
-
----
-
-## 🛠️ Build & Deployment
-
-### Maven Build
-
-```bash
-# Full build with testing
-./mvnw clean package
-
-# Format code (Google Java Format)
-./format-code.sh
-
-# Format without building
-./format-only.sh
-
-# Run checkstyle validation
-./mvnw checkstyle:check
-```
-
-### Docker Build
-
-```bash
-# Build Docker image
-docker build -t stammdatenverwaltung:latest .
-
-# Run container
-docker run -e SPRING_PROFILES_ACTIVE=prod \
-           -e DATABASE_URL=jdbc:postgresql://host:5432/stammdatenverwaltung \
-           -e DATABASE_USERNAME=postgres \
-           -e DATABASE_PASSWORD=password \
-           -p 8080:8080 \
-           stammdatenverwaltung:latest
-```
-
-### Kubernetes Deployment
-
-Configuration files available in `k8s/` directory:
-
-- `deployment.yaml`: Application deployment
-- `service.yaml`: Kubernetes service
-- `ingress.yaml`: Ingress routing
-- `kustomization.yaml`: Kustomize overlays
-
----
-
-## 📝 Code Quality Standards
-
-### Standards Enforced
-
-- **Google Java Format**: Automatic code formatting via Spotless
-- **Checkstyle**: Logic and complexity validation
-- **CLEAN Code Principles**:
-  - Cohesion: Related functionality grouped together
-  - Low Coupling: Minimized dependencies
-  - Encapsulation: Hidden implementation details
-  - Abstraction: Meaningful abstractions
-  - Naming: Clear, self-documenting names
-
-### Pre-Commit Workflow
-
-1. Format code: `./format-code.sh`
-2. Run tests: `./mvnw test`
-3. Check styles: `./mvnw checkstyle:check`
-4. Build: `./mvnw clean package`
-
----
-
-## 🧪 Testing
-
-### Test Framework
-
-- **JUnit 5**: Test framework
-- **Mockito**: Mocking framework
-- **AssertJ**: Fluent assertions
-- **Spring Boot Test**: Spring-specific testing utilities
-
-### Run Tests
-
-```bash
-# All tests
 ./mvnw test
-
-# Specific test class
-./mvnw test -Dtest=UserControllerTest
-
-# With coverage report
-./mvnw test jacoco:report
 ```
 
-### Test Organization
-
-```
-src/test/java/com/ase/stammdatenverwaltung/
-├── controllers/   # Controller tests
-├── services/      # Service tests
-└── integration/   # Integration tests
-```
-
----
-
-## 📖 Documentation
-
-### API Documentation
-
-- **Swagger UI**: Available at `/swagger-ui.html` (development and production)
-- **OpenAPI Spec**: Available at `/api-docs` in JSON format
-- **Springdoc**: Auto-generates OpenAPI 3.0 documentation from annotations
-
-### Development Guides
-
-- **CONTRIBUTING.md**: Contribution guidelines
-- **.github/copilot-instructions.md**: AI Assistant guidelines for development
-
-### External Documentation
-
-- [Spring Boot 3.5.x Docs](https://docs.spring.io/spring-boot/reference/)
-- [Spring Data JPA](https://docs.spring.io/spring-data/jpa/reference/)
-- [Spring Security](https://docs.spring.io/spring-security/reference/)
-- [Keycloak Documentation](https://www.keycloak.org/documentation)
-
----
-
-## 🔧 Configuration
-
-### Application Profiles
-
-#### Development (`dev`)
-
-- H2 in-memory database
-- Full Swagger UI enabled
-- All actuator endpoints exposed
-- Detailed error messages
-- Dev tools enabled (hot reload)
-
-#### Production (`prod`)
-
-- PostgreSQL database
-- Limited actuator endpoints
-- JWT validation required
-- Keycloak authentication enabled
-- Optimized JVM settings
-
-#### Test (`test`)
-
-- H2 in-memory database
-- Flyway migrations for tests
-- Mock Keycloak setup
-
-### Environment Variables
-
-```bash
-# Spring Profile
-SPRING_PROFILES_ACTIVE=dev|prod|test
-
-# Database
-DATABASE_URL=jdbc:postgresql://localhost:5432/stammdatenverwaltung
-DATABASE_USERNAME=postgres
-DATABASE_PASSWORD=password
-
-# Keycloak
-KEYCLOAK_CLIENT_SECRET=your-secret
-KEYCLOAK_SERVER_URL=https://keycloak.sau-portal.de
-KEYCLOAK_REALM=sau
-KEYCLOAK_CLIENT_ID=team-11
-KEYCLOAK_USER_API_URL=https://sau-portal.de/userapi
-```
-
----
-
-## 🚦 Troubleshooting
-
-### Common Issues
-
-**Issue: Port 8080 already in use**
-
-```bash
-# Change port in application.yaml
-server:
-  port: 8081
-```
-
-**Issue: Database connection failed**
-
-```bash
-# Verify connection string and credentials
-DATABASE_URL=jdbc:postgresql://localhost:5432/stammdatenverwaltung
-# Check PostgreSQL is running
-docker-compose ps
-```
-
-**Issue: JWT validation failures**
-
-```bash
-# Verify Keycloak is reachable
-# Check KEYCLOAK_CLIENT_SECRET is set
-# Verify JWT token in Authorization header: Bearer <token>
-```
-
-**Issue: Migration failure**
-
-```bash
-# Check Flyway configuration
-# Verify database user has proper permissions
-# Review migration files in src/main/resources/db/migration/
-```
-
----
-
-## 📞 Support & Contact
-
-- **Issues**: [GitHub Issues](https://github.com/Agile-Software-Engineering-25/team-11-backend-stammdatenverwaltung/issues)
-- **Pull Requests**: [GitHub PRs](https://github.com/Agile-Software-Engineering-25/team-11-backend-stammdatenverwaltung/pulls)
-- **Team**: ASE Team 11
-
----
-
-**Last Updated**: November 5, 2025  
-**Project Version**: 0.0.1-SNAPSHOT  
-**Java Version**: 21  
-**Spring Boot**: 3.5.7
+[CI](.github/workflows/ci.yml) also runs the database tests on PostgreSQL.

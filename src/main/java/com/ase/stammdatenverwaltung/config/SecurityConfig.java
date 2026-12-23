@@ -3,6 +3,7 @@ package com.ase.stammdatenverwaltung.config;
 import com.ase.stammdatenverwaltung.security.CustomAuthenticationEntryPoint;
 import com.ase.stammdatenverwaltung.security.JwtAuthConverter;
 import com.ase.stammdatenverwaltung.security.RoleAwareAccessDeniedHandler;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -23,6 +24,9 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+  private static final CustomAuthenticationEntryPoint AUTHENTICATION_ENTRY_POINT =
+      new CustomAuthenticationEntryPoint();
+
   /** Provides a centralized access denied handler for logging role information on auth failures */
   @Bean
   RoleAwareAccessDeniedHandler roleAwareAccessDeniedHandler() {
@@ -40,6 +44,9 @@ public class SecurityConfig {
     http.authorizeHttpRequests(
             authz ->
                 authz
+                    // Otherwise, every error outside of the controllers would become a 401
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
                     // Allow public access to these endpoints in development
                     .requestMatchers(
                         "/actuator/**",
@@ -65,7 +72,7 @@ public class SecurityConfig {
         .exceptionHandling(
             exceptionHandling ->
                 exceptionHandling
-                    .authenticationEntryPoint(new CustomAuthenticationEntryPoint())
+                    .authenticationEntryPoint(AUTHENTICATION_ENTRY_POINT)
                     .accessDeniedHandler(accessDeniedHandler))
         .csrf(
             csrf ->
@@ -73,7 +80,10 @@ public class SecurityConfig {
                     "/h2-console/**", "/api/**")) // Ignore CSRF for H2 console and API endpoints
         .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
         .oauth2ResourceServer(
-            oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)));
+            oauth2 ->
+                oauth2
+                    .authenticationEntryPoint(AUTHENTICATION_ENTRY_POINT)
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)));
     return http.build();
   }
 
@@ -91,6 +101,9 @@ public class SecurityConfig {
     http.authorizeHttpRequests(
             authz ->
                 authz
+                    // Otherwise, every error outside of the controllers would become a 401
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
                     // Allow public access to these endpoints in tests
                     .requestMatchers(
                         "/actuator/**",
@@ -117,12 +130,15 @@ public class SecurityConfig {
         .exceptionHandling(
             exceptionHandling ->
                 exceptionHandling
-                    .authenticationEntryPoint(new CustomAuthenticationEntryPoint())
+                    .authenticationEntryPoint(AUTHENTICATION_ENTRY_POINT)
                     .accessDeniedHandler(accessDeniedHandler))
         .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**")) // Ignore CSRF for API endpoints
         // Support JWT (for API testing)
         .oauth2ResourceServer(
-            oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)));
+            oauth2 ->
+                oauth2
+                    .authenticationEntryPoint(AUTHENTICATION_ENTRY_POINT)
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)));
 
     return http.build();
   }
@@ -147,6 +163,9 @@ public class SecurityConfig {
     http.authorizeHttpRequests(
             authz ->
                 authz
+                    // Otherwise, every error outside of the controllers would become a 401
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
                     // Allow health endpoint access
                     .requestMatchers("/actuator/health")
                     .permitAll()
@@ -178,13 +197,16 @@ public class SecurityConfig {
         .exceptionHandling(
             exceptionHandling ->
                 exceptionHandling
-                    .authenticationEntryPoint(new CustomAuthenticationEntryPoint())
+                    .authenticationEntryPoint(AUTHENTICATION_ENTRY_POINT)
                     .accessDeniedHandler(accessDeniedHandler))
         .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**")) // Ignore CSRF for API endpoints
         .headers(headers -> headers.frameOptions(frame -> frame.deny()))
         // JWT-only authentication in production
         .oauth2ResourceServer(
-            oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)));
+            oauth2 ->
+                oauth2
+                    .authenticationEntryPoint(AUTHENTICATION_ENTRY_POINT)
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)));
 
     return http.build();
   }

@@ -24,11 +24,9 @@ public final class ValidationConstants {
   /** Maximum length for last names. */
   public static final int MAX_LAST_NAME_LENGTH = 100;
 
-  /** Maximum length for example names and similar string fields. */
-  public static final int MAX_NAME_LENGTH = 255;
-
-  /** Minimum length for example names (must have at least 1 character). */
-  public static final int MIN_NAME_LENGTH = 1;
+  // ===== Study Limits =====
+  /** Highest semester, the same as in the database. */
+  public static final int MAX_SEMESTER = 20;
 
   // ===== Address & Contact Limits =====
   /** Maximum length for address fields. */
@@ -69,13 +67,6 @@ public final class ValidationConstants {
   /** Maximum length for job titles. */
   public static final int MAX_TITLE_LENGTH = 50;
 
-  // ===== Description Limits =====
-  /** Minimum length for example descriptions. */
-  public static final int MIN_DESCRIPTION_LENGTH = 1;
-
-  /** Maximum length for example descriptions. */
-  public static final int MAX_DESCRIPTION_LENGTH = 500;
-
   // ===== Regular Expression Patterns =====
   /**
    * Phone number validation pattern. Allows: +, digits, spaces, hyphens, parentheses.
@@ -94,14 +85,4 @@ public final class ValidationConstants {
    * queries.
    */
   public static final String COHORT_NO_WHITESPACE_PATTERN = "\\S+";
-
-  /**
-   * Valid name pattern for examples. Allows: alphanumerics, spaces, hyphens, underscores.
-   *
-   * <p>NOTE: The embedded length constraint (1-255) must match MIN_NAME_LENGTH and MAX_NAME_LENGTH.
-   * Length validation is also enforced via {@code @Size} annotations on entity fields, providing
-   * defense-in-depth. WHY: Names should be readable and may contain common separators like hyphens
-   * or underscores.
-   */
-  public static final String VALID_NAME_PATTERN = "^[a-zA-Z0-9\\s\\-_]{1,255}$";
 }

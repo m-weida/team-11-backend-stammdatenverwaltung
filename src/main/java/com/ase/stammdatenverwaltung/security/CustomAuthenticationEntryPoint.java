@@ -1,15 +1,16 @@
 package com.ase.stammdatenverwaltung.security;
 
+import com.ase.stammdatenverwaltung.dto.ErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
 /**
@@ -31,6 +32,8 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
   private final ObjectMapper objectMapper = new ObjectMapper();
+  private final AuthenticationEntryPoint bearerTokenEntryPoint =
+      new BearerTokenAuthenticationEntryPoint();
 
   /**
    * Handles authentication entry point and logs the unauthorized request.
@@ -79,18 +82,15 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint 
           authException.getCause());
     }
 
-    // Send JSON response with 401 status
+    // Sets the status and the WWW-Authenticate header, which tells clients what is wrong.
+    bearerTokenEntryPoint.commence(request, response, authException);
+
+    ErrorResponse body =
+        ErrorResponse.of(
+            HttpStatusCode.valueOf(response.getStatus()),
+            "Authentication is required to access this resource",
+            request);
     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-
-    Map<String, Object> body = new HashMap<>();
-    body.put("error", "Unauthorized");
-    body.put("message", "Authentication is required to access this resource");
-    body.put("details", authException.getMessage());
-    body.put("endpoint", requestUri);
-    body.put("method", method);
-    body.put("timestamp", System.currentTimeMillis());
-
     response.getWriter().write(objectMapper.writeValueAsString(body));
   }
 }

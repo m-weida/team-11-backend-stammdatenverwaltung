@@ -5,7 +5,9 @@ import com.ase.stammdatenverwaltung.dto.CreateLecturerRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse;
 import com.ase.stammdatenverwaltung.entities.Lecturer;
+import com.ase.stammdatenverwaltung.exceptions.DuplicateValueException;
 import com.ase.stammdatenverwaltung.model.KeycloakGroup;
+import com.ase.stammdatenverwaltung.repositories.EmployeeRepository;
 import com.ase.stammdatenverwaltung.repositories.LecturerRepository;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
@@ -29,6 +31,7 @@ import org.springframework.validation.annotation.Validated;
 public class LecturerService {
 
   private final LecturerRepository lecturerRepository;
+  private final EmployeeRepository employeeRepository;
   private final KeycloakClient keycloakClient;
 
   /**
@@ -40,6 +43,13 @@ public class LecturerService {
    */
   public Lecturer create(CreateLecturerRequest request) {
     log.debug("Creating new lecturer in field/chair: {}", request.getFieldChair());
+
+    // Has to come first, because the Keycloak account would remain after a rejection.
+    String employeeNumber = request.getEmployeeNumber();
+    if (employeeNumber != null && employeeRepository.existsByEmployeeNumber(employeeNumber)) {
+      throw new DuplicateValueException(
+          "Employee with employee number " + employeeNumber + " already exists");
+    }
 
     // Create user in Keycloak with lecturer group
     CreateUserRequest keycloakRequest =
@@ -54,8 +64,7 @@ public class LecturerService {
     CreateUserResponse keycloakResponse = keycloakClient.createUser(keycloakRequest).block();
 
     if (keycloakResponse == null || keycloakResponse.getId() == null) {
-      throw new IllegalStateException(
-          "Failed to create user in Keycloak for username: " + request.getUsername());
+      throw new IllegalStateException("Failed to create user in Keycloak");
     }
 
     // Create lecturer entity with Keycloak user ID
