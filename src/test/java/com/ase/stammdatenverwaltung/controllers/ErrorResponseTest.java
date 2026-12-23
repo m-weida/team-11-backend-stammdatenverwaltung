@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ase.stammdatenverwaltung.config.JwtConfigurationValidator;
 import com.ase.stammdatenverwaltung.config.SecurityConfig;
+import com.ase.stammdatenverwaltung.exceptions.InvalidInputException;
 import com.ase.stammdatenverwaltung.security.JwtAuthConverter;
 import com.ase.stammdatenverwaltung.services.BitfrostNotificationService;
 import com.ase.stammdatenverwaltung.services.EmployeeService;
@@ -110,7 +111,7 @@ class ErrorResponseTest {
     when(personService.findById("missing", true))
         .thenThrow(new EntityNotFoundException("Person not found"));
     when(personService.updatePartial(anyString(), any()))
-        .thenThrow(new IllegalArgumentException("Unknown study status"));
+        .thenThrow(new InvalidInputException("Unknown study status"));
     when(studentService.create(any())).thenThrow(new IllegalStateException("Keycloak failed"));
 
     expectCommonStructure(mockMvc.perform(get(USERS)), 401);

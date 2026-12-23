@@ -1,6 +1,8 @@
 package com.ase.stammdatenverwaltung.controllers;
 
 import com.ase.stammdatenverwaltung.dto.ErrorResponse;
+import com.ase.stammdatenverwaltung.exceptions.DuplicateValueException;
+import com.ase.stammdatenverwaltung.exceptions.InvalidInputException;
 import com.ase.stammdatenverwaltung.exceptions.ProfilePictureException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.minio.errors.ErrorResponseException;
@@ -51,16 +53,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     throw ex;
   }
 
-  /** Answers with 400 when the services reject a value. */
-  @ExceptionHandler({IllegalArgumentException.class, ConstraintViolationException.class})
+  /** Answers with 409 for a value that another user already has. */
+  @ExceptionHandler(DuplicateValueException.class)
+  public ResponseEntity<Object> handleDuplicate(DuplicateValueException ex, WebRequest request) {
+    return respond(ex, HttpStatus.CONFLICT, ex.getMessage(), request);
+  }
+
+  /** Answers with 400 when a value is rejected. */
+  @ExceptionHandler({InvalidInputException.class, ConstraintViolationException.class})
   public ResponseEntity<Object> handleInvalidInput(RuntimeException ex, WebRequest request) {
     return respond(ex, HttpStatus.BAD_REQUEST, ex.getMessage(), request);
   }
 
-  /** Answers with 409 for a duplicate value and with 400 for other violated constraints. */
+  /**
+   * Answers with 409 for a duplicate value and with 400 for other violated constraints. Usually the
+   * services notice both earlier and give a better message.
+   */
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<Object> handleViolatedConstraint(
       DataIntegrityViolationException ex, WebRequest request) {
+    // The name helps to find the reason and, unlike the message, contains no personal data.
+    if (ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException cause) {
+      log.warn("Violated constraint: {}", cause.getConstraintName());
+    }
+
     boolean isDuplicate =
         ex.getMostSpecificCause() instanceof SQLException cause
             && UNIQUE_VIOLATION.equals(cause.getSQLState());

@@ -77,7 +77,8 @@ public class UserController {
                   mediaType = "application/json",
                   schema = @Schema(implementation = Student.class))
             }),
-        @ApiResponse(responseCode = "400", description = "Invalid request data or conflict"),
+        @ApiResponse(responseCode = "400", description = "Invalid request data"),
+        @ApiResponse(responseCode = "409", description = "A unique value is already used"),
         @ApiResponse(responseCode = "500", description = "Internal Server Error")
       })
   @PostMapping("/students")
@@ -141,7 +142,8 @@ public class UserController {
                   mediaType = "application/json",
                   schema = @Schema(implementation = Employee.class))
             }),
-        @ApiResponse(responseCode = "400", description = "Invalid request data or conflict"),
+        @ApiResponse(responseCode = "400", description = "Invalid request data"),
+        @ApiResponse(responseCode = "409", description = "A unique value is already used"),
         @ApiResponse(responseCode = "500", description = "Internal Server Error")
       })
   @PostMapping("/employees")
@@ -214,6 +216,7 @@ public class UserController {
             responseCode = "403",
             description = "Forbidden - insufficient permissions for user type"),
         @ApiResponse(responseCode = "404", description = "User not found"),
+        @ApiResponse(responseCode = "409", description = "A unique value is already used"),
         @ApiResponse(responseCode = "500", description = "Internal Server Error")
       })
   @PutMapping("/{userId}")
@@ -247,7 +250,8 @@ public class UserController {
                   mediaType = "application/json",
                   schema = @Schema(implementation = Lecturer.class))
             }),
-        @ApiResponse(responseCode = "400", description = "Invalid request data or conflict"),
+        @ApiResponse(responseCode = "400", description = "Invalid request data"),
+        @ApiResponse(responseCode = "409", description = "A unique value is already used"),
         @ApiResponse(responseCode = "500", description = "Internal Server Error")
       })
   @PostMapping("/lecturers")

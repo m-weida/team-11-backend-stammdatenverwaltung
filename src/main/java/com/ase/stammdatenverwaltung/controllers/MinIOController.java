@@ -1,6 +1,7 @@
 package com.ase.stammdatenverwaltung.controllers;
 
 import com.ase.stammdatenverwaltung.dto.ProfilePictureData;
+import com.ase.stammdatenverwaltung.exceptions.InvalidInputException;
 import com.ase.stammdatenverwaltung.exceptions.ProfilePictureStorageException;
 import com.ase.stammdatenverwaltung.services.MinIOService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -101,7 +102,7 @@ public class MinIOController {
    * @param id The ID of the user.
    * @param file picture data (jpg/png/webp/gif), multipart field "file"
    * @return 201 Created if successful
-   * @throws IllegalArgumentException if file validation fails
+   * @throws InvalidInputException if file validation fails
    * @throws IOException if file read fails
    * @throws ProfilePictureStorageException if MinIO storage fails
    */
@@ -116,6 +117,7 @@ public class MinIOController {
         @ApiResponse(responseCode = "400", description = "Invalid input data"),
         @ApiResponse(responseCode = "401", description = "Unauthorized - authentication required"),
         @ApiResponse(responseCode = "403", description = "Forbidden - insufficient permissions"),
+        @ApiResponse(responseCode = "413", description = "File is too large"),
         @ApiResponse(responseCode = "500", description = "MinIO operation failed"),
       })
   @PreAuthorize(
@@ -127,7 +129,7 @@ public class MinIOController {
     // Validate file is not empty
     if (file.isEmpty()) {
       log.warn("Profile picture upload rejected: file is empty for user ID: {}", id);
-      throw new IllegalArgumentException("Profile picture file cannot be empty");
+      throw new InvalidInputException("Profile picture file cannot be empty");
     }
 
     // Validate file size (max 1 MiB)
@@ -137,7 +139,7 @@ public class MinIOController {
           file.getSize(),
           MAX_FILE_SIZE_BYTES / MB,
           id);
-      throw new IllegalArgumentException(
+      throw new InvalidInputException(
           String.format(
               "Profile picture file exceeds maximum size of %d MiB", MAX_FILE_SIZE_BYTES / MB));
     }
@@ -149,7 +151,7 @@ public class MinIOController {
           "Profile picture upload rejected: invalid content type '{}' for user ID: {}",
           contentType,
           id);
-      throw new IllegalArgumentException(
+      throw new InvalidInputException(
           String.format(
               "Invalid file type '%s'. Allowed types: image/jpeg, image/png, image/webp, image/gif",
               contentType));

@@ -9,6 +9,7 @@ import com.ase.stammdatenverwaltung.entities.Employee;
 import com.ase.stammdatenverwaltung.entities.Lecturer;
 import com.ase.stammdatenverwaltung.entities.Person;
 import com.ase.stammdatenverwaltung.entities.Student;
+import com.ase.stammdatenverwaltung.exceptions.InvalidInputException;
 import com.ase.stammdatenverwaltung.mapper.PersonDtoMapper;
 import com.ase.stammdatenverwaltung.mapper.UpdateUserMapper;
 import com.ase.stammdatenverwaltung.repositories.EmployeeRepository;
@@ -194,8 +195,8 @@ public class PersonService {
    * @param updateRequest The request containing fields to update.
    * @return The updated person.
    * @throws EntityNotFoundException if the person is not found.
-   * @throws IllegalArgumentException if the update violates business constraints (e.g., invalid
-   *     date of birth).
+   * @throws InvalidInputException if the update violates business constraints (e.g., invalid date
+   *     of birth).
    */
   public Person updatePartial(String id, @Valid UpdateUserRequest updateRequest) {
     log.debug("Applying partial update to person with ID: {}", id);
@@ -228,6 +229,7 @@ public class PersonService {
       throw new EntityNotFoundException("Person not found with ID: " + id);
     }
     personRepository.deleteById(id);
+    personRepository.flush(); // a database error has to appear before the picture is gone
     minIOService.ifAvailable(pictures -> pictures.deleteProfilePicture(id));
     log.info("Successfully deleted person with ID: {}", id);
   }
@@ -279,19 +281,19 @@ public class PersonService {
    * Validates the personal data of a person, specifically the date of birth.
    *
    * @param person the Person object whose data is to be validated
-   * @throws IllegalArgumentException if the date of birth is in the future
-   * @throws IllegalArgumentException if the date of birth is more than MAX_AGE_YEARS in the past
+   * @throws InvalidInputException if the date of birth is in the future
+   * @throws InvalidInputException if the date of birth is more than MAX_AGE_YEARS in the past
    */
   private void validatePersonData(Person person) {
     if (person.getDateOfBirth() != null && person.getDateOfBirth().isAfter(LocalDate.now())) {
-      throw new IllegalArgumentException("Date of birth cannot be in the future");
+      throw new InvalidInputException("Date of birth cannot be in the future");
     }
 
     if (person.getDateOfBirth() != null
         && person
             .getDateOfBirth()
             .isBefore(LocalDate.now().minusYears(ValidationConstants.MAX_AGE_YEARS))) {
-      throw new IllegalArgumentException(
+      throw new InvalidInputException(
           "Date of birth cannot be more than " + ValidationConstants.MAX_AGE_YEARS + " years ago");
     }
   }

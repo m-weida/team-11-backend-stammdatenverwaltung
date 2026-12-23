@@ -5,6 +5,7 @@ import com.ase.stammdatenverwaltung.dto.CreateEmployeeRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse;
 import com.ase.stammdatenverwaltung.entities.Employee;
+import com.ase.stammdatenverwaltung.exceptions.DuplicateValueException;
 import com.ase.stammdatenverwaltung.model.KeycloakGroup;
 import com.ase.stammdatenverwaltung.repositories.EmployeeRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -42,6 +43,9 @@ public class EmployeeService {
   public Employee create(CreateEmployeeRequest request) {
     log.debug("Creating new employee with employee number: {}", request.getEmployeeNumber());
 
+    // Has to come first, because the Keycloak account would remain after a rejection.
+    rejectDuplicateEmployeeNumber(request.getEmployeeNumber());
+
     // Create user in Keycloak with university-administrative-staff group
     CreateUserRequest keycloakRequest =
         CreateUserRequest.builder()
@@ -72,7 +76,6 @@ public class EmployeeService {
             .workingTimeModel(request.getWorkingTimeModel())
             .build();
 
-    validateEmployeeForCreation(employee);
     Employee savedEmployee = employeeRepository.save(employee);
     log.info(
         "Successfully created employee with ID: {} and employee number: {}",
@@ -279,11 +282,10 @@ public class EmployeeService {
     return employeeRepository.countByWorkingTimeModel(workingTimeModel);
   }
 
-  private void validateEmployeeForCreation(Employee employee) {
-    if (employee.getEmployeeNumber() != null
-        && employeeRepository.existsByEmployeeNumber(employee.getEmployeeNumber())) {
-      throw new IllegalArgumentException(
-          "Employee with employee number " + employee.getEmployeeNumber() + " already exists");
+  private void rejectDuplicateEmployeeNumber(String employeeNumber) {
+    if (employeeNumber != null && employeeRepository.existsByEmployeeNumber(employeeNumber)) {
+      throw new DuplicateValueException(
+          "Employee with employee number " + employeeNumber + " already exists");
     }
   }
 }

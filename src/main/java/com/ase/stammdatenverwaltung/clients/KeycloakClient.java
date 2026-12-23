@@ -5,6 +5,7 @@ import com.ase.stammdatenverwaltung.dto.KeycloakUser;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse;
 import com.ase.stammdatenverwaltung.dto.keycloak.TokenResponse;
+import com.ase.stammdatenverwaltung.exceptions.DuplicateValueException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
@@ -55,6 +56,11 @@ public class KeycloakClient {
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(request)
                     .retrieve()
+                    .onStatus(
+                        HttpStatus.CONFLICT::equals,
+                        response ->
+                            Mono.error(
+                                new DuplicateValueException("Username or email is already used")))
                     .bodyToMono(String.class) // <-- read raw text
                     .mapNotNull(this::parseCreateUserResponseSafe)
                     .doOnSuccess(

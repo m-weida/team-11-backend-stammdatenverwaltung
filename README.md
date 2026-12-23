@@ -38,7 +38,7 @@ The API documentation is at http://localhost:8080/swagger-ui.html.
 
 To use PostgreSQL and the production profile, copy `.env.example` to `.env`, adjust the values and run `docker compose up --build`.
 
-The endpoints need a token from a Keycloak server, with the roles in the `groups` claim. Set `KEYCLOAK_ISSUER_URI` and `KEYCLOAK_JWK_SET_URI` to use your own. Creating users also needs the user API of the course, which is not part of this repository.
+The endpoints need a token from a Keycloak server, with the roles in the `groups` claim. To use your own, set all `KEYCLOAK_` variables from `.env.example`. Creating users also needs the user API of the course, which is not part of this repository.
 
 ## API
 

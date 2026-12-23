@@ -17,6 +17,9 @@ import org.springframework.context.annotation.Configuration;
 @Slf4j
 public class MinioConfig {
 
+  private static final long CONNECT_TIMEOUT_MILLIS = 2_000;
+  private static final long TRANSFER_TIMEOUT_MILLIS = 5_000;
+
   /** MinIO endpoint URL - can be with or without protocol (https://, http://) */
   private String endpoint;
 
@@ -43,11 +46,10 @@ public class MinioConfig {
     // Determine whether endpoint includes a scheme (https://, http://)
     boolean hasScheme = endpoint.startsWith("https://") || endpoint.startsWith("http://");
 
-    if (hasScheme) {
-      return initializeWithUrlEndpoint();
-    } else {
-      return initializeWithHostPortEndpoint();
-    }
+    MinioClient client = hasScheme ? initializeWithUrlEndpoint() : initializeWithHostPortEndpoint();
+    // The default is five minutes, and deleting a user waits for the answer.
+    client.setTimeout(CONNECT_TIMEOUT_MILLIS, TRANSFER_TIMEOUT_MILLIS, TRANSFER_TIMEOUT_MILLIS);
+    return client;
   }
 
   /**

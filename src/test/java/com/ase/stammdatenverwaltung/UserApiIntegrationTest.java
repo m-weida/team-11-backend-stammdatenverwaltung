@@ -1,14 +1,20 @@
 package com.ase.stammdatenverwaltung;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ase.stammdatenverwaltung.clients.KeycloakClient;
+import com.ase.stammdatenverwaltung.entities.Employee;
 import com.ase.stammdatenverwaltung.entities.Student;
+import com.ase.stammdatenverwaltung.repositories.EmployeeRepository;
 import com.ase.stammdatenverwaltung.repositories.StudentRepository;
 import com.ase.stammdatenverwaltung.services.MinIOService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -25,6 +31,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -57,6 +65,7 @@ class UserApiIntegrationTest {
 
   @LocalServerPort private int port;
   @Autowired private StudentRepository students;
+  @Autowired private EmployeeRepository employees;
 
   @MockitoBean private JwtDecoder jwtDecoder;
   @MockitoBean private KeycloakClient keycloakClient;
@@ -81,6 +90,7 @@ class UserApiIntegrationTest {
   @AfterEach
   void cleanUp() {
     students.deleteAll();
+    employees.deleteAll();
   }
 
   private static Student student(String id, String matriculationNumber) {
@@ -103,6 +113,34 @@ class UserApiIntegrationTest {
     return http.send(request, BodyHandlers.ofString());
   }
 
+  private static String newUser(String field, String value) {
+    return """
+        {
+          "username": "jane.doe@example.com",
+          "firstName": "Jane",
+          "lastName": "Doe",
+          "email": "jane.doe@example.com",
+          "dateOfBirth": "2000-01-01",
+          "studyStatus": "ENROLLED",
+          "department": "IT",
+          "fieldChair": "Databases",
+          "%s": "%s"
+        }"""
+        .formatted(field, value);
+  }
+
+  private static void expectCommonStructure(HttpResponse<String> response, int status)
+      throws IOException {
+    assertThat(response.statusCode()).isEqualTo(status);
+    JsonNode body = new ObjectMapper().readTree(response.body());
+    assertThat(body.fieldNames())
+        .toIterable()
+        .containsExactly("status", "error", "message", "endpoint", "method", "timestamp");
+    assertThat(body.get("status").asInt()).isEqualTo(status);
+    assertThat(body.get("endpoint").asText()).startsWith("/api/v1/");
+    assertThat(body.get("timestamp").isNumber()).isTrue();
+  }
+
   @Test
   @DisplayName("409 for a value that belongs to another user, which is not logged")
   void duplicateValueReturns409(CapturedOutput output) throws Exception {
@@ -111,24 +149,97 @@ class UserApiIntegrationTest {
 
     assertThat(response.statusCode()).isEqualTo(409);
     assertThat(response.body()).contains("\"status\":409").doesNotContain("M-2");
-    assertThat(output).doesNotContain("M-2");
-  }
-
-  static Stream<String> lateRejectedValues() {
-    return Stream.of(
-        "{\"semester\": 21}",
-        "{\"matriculation_number\": \"\"}",
-        "{\"cohort\": \"" + "x".repeat(60) + "\"}");
+    assertThat(output).contains("Violated constraint: ").doesNotContain("M-2");
   }
 
   @ParameterizedTest
-  @MethodSource("lateRejectedValues")
-  @DisplayName("400 for values that only the entity or the database rejects")
-  void lateValidationReturns400(String body) throws Exception {
-    HttpResponse<String> response = send("PUT", "/api/v1/users/first", body);
+  @CsvSource({
+    "students, matriculationNumber, M-2",
+    "employees, employeeNumber, E-1",
+    "lecturers, employeeNumber, E-1"
+  })
+  @DisplayName("409 for a duplicate value, before an account is created")
+  void creatingDuplicateReturns409(String type, String field, String value) throws Exception {
+    employees.save(
+        Employee.builder()
+            .id("employee")
+            .dateOfBirth(LocalDate.of(1990, 1, 1))
+            .employeeNumber("E-1")
+            .build());
+
+    HttpResponse<String> response = send("POST", "/api/v1/users/" + type, newUser(field, value));
+
+    assertThat(response.statusCode()).isEqualTo(409);
+    verify(keycloakClient, never()).createUser(any());
+  }
+
+  @Test
+  @DisplayName("400 for a value that only the entity rejects")
+  void lateValidationReturns400() throws Exception {
+    HttpResponse<String> response =
+        send("PUT", "/api/v1/users/first", "{\"matriculation_number\": \"\"}");
 
     assertThat(response.statusCode()).isEqualTo(400);
     assertThat(response.body()).contains("\"status\":400");
+  }
+
+  static Stream<Arguments> valuesWithLimits() {
+    return Stream.of(
+        Arguments.of("semester", "21"),
+        Arguments.of("cohort", "\"" + "x".repeat(60) + "\""),
+        Arguments.of("cohort", "\"A B\""));
+  }
+
+  @ParameterizedTest
+  @MethodSource("valuesWithLimits")
+  @DisplayName("Limits are checked early and name the field")
+  void limitsNameTheField(String field, String value) throws Exception {
+    HttpResponse<String> update =
+        send("PUT", "/api/v1/users/first", "{\"" + field + "\": " + value + "}");
+    HttpResponse<String> creation =
+        send(
+            "POST",
+            "/api/v1/users/students",
+            newUser("matriculationNumber", "M-3")
+                .replaceFirst("}$", ", \"" + field + "\": " + value + "}"));
+
+    for (HttpResponse<String> response : List.of(update, creation)) {
+      assertThat(response.statusCode()).isEqualTo(400);
+      assertThat(response.body()).contains("\"errors\":{\"" + field + "\":");
+    }
+    verify(keycloakClient, never()).createUser(any());
+  }
+
+  @Test
+  @DisplayName("A bug is a 500 that is logged with its cause, not an error of the client")
+  void internalErrorsAreNotBlamedOnTheClient(CapturedOutput output) throws Exception {
+    when(keycloakClient.findUserById("first"))
+        .thenThrow(new IllegalArgumentException("bug at db-host-01"));
+
+    HttpResponse<String> response = send("GET", "/api/v1/users/first", "");
+
+    assertThat(response.statusCode()).isEqualTo(500);
+    assertThat(response.body()).doesNotContain("db-host-01");
+    assertThat(output).contains("bug at db-host-01");
+  }
+
+  @Test
+  @DisplayName("The API documentation describes the errors")
+  void documentationDescribesErrors() throws Exception {
+    JsonNode docs = new ObjectMapper().readTree(send("GET", "/api-docs", "").body());
+
+    JsonNode creation = docs.at("/paths/~1api~1v1~1users~1students/post/responses");
+    JsonNode reading = docs.at("/paths/~1api~1v1~1users~1{userId}/get/responses");
+    assertThat(creation.at("/409/content/application~1json/schema/$ref").asText())
+        .endsWith("/ErrorResponse");
+    assertThat(reading.at("/404/content/application~1json/schema/$ref").asText())
+        .endsWith("/ErrorResponse");
+    assertThat(reading.at("/200/content").toString()).contains("PersonDetailsDTO");
+    assertThat(docs.at("/components/schemas/ErrorResponse/properties/message").isMissingNode())
+        .isFalse();
+    assertThat(
+            docs.at("/paths/~1api~1v1~1profile-picture~1{id}/post/responses/413").isMissingNode())
+        .isFalse();
   }
 
   @Test
@@ -152,9 +263,9 @@ class UserApiIntegrationTest {
   @Test
   @DisplayName("Problems outside of the controllers do not look like a missing login")
   void errorsOutsideOfControllersKeepTheirStatus() throws Exception {
-    assertThat(send("GET", "/api/v1//users", "").statusCode()).isEqualTo(400);
+    expectCommonStructure(send("GET", "/api/v1//users", ""), 400);
 
     when(jwtDecoder.decode("token")).thenThrow(new AuthenticationServiceException("No keys"));
-    assertThat(send("GET", "/api/v1/users", "").statusCode()).isEqualTo(500);
+    expectCommonStructure(send("GET", "/api/v1/users", ""), 500);
   }
 }

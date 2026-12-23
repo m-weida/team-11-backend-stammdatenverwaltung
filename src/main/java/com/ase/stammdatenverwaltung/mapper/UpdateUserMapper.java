@@ -5,6 +5,7 @@ import com.ase.stammdatenverwaltung.entities.Employee;
 import com.ase.stammdatenverwaltung.entities.Lecturer;
 import com.ase.stammdatenverwaltung.entities.Person;
 import com.ase.stammdatenverwaltung.entities.Student;
+import com.ase.stammdatenverwaltung.exceptions.InvalidInputException;
 import lombok.NoArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -75,12 +76,11 @@ public class UpdateUserMapper {
         student.setStudyStatus(Student.StudyStatus.valueOf(request.getStudyStatus()));
       } catch (IllegalArgumentException ex) {
         // WHY: Provide context for invalid enum values to aid debugging and client error handling
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "Invalid studyStatus value: '"
                 + request.getStudyStatus()
                 + "'. Allowed values: "
-                + java.util.Arrays.toString(Student.StudyStatus.values()),
-            ex);
+                + java.util.Arrays.toString(Student.StudyStatus.values()));
       }
     }
     if (request.getCohort() != null) {
@@ -104,12 +104,11 @@ public class UpdateUserMapper {
             Employee.WorkingTimeModel.valueOf(request.getWorkingTimeModel()));
       } catch (IllegalArgumentException ex) {
         // WHY: Provide context for invalid enum values to aid debugging and client error handling
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "Invalid workingTimeModel value: '"
                 + request.getWorkingTimeModel()
                 + "'. Allowed values: "
-                + java.util.Arrays.toString(Employee.WorkingTimeModel.values()),
-            ex);
+                + java.util.Arrays.toString(Employee.WorkingTimeModel.values()));
       }
     }
   }
@@ -131,12 +130,11 @@ public class UpdateUserMapper {
             Lecturer.EmploymentStatus.valueOf(request.getEmploymentStatus()));
       } catch (IllegalArgumentException ex) {
         // WHY: Provide context for invalid enum values to aid debugging and client error handling
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "Invalid employment status: '"
                 + request.getEmploymentStatus()
                 + "'. Allowed values: "
-                + java.util.Arrays.toString(Lecturer.EmploymentStatus.values()),
-            ex);
+                + java.util.Arrays.toString(Lecturer.EmploymentStatus.values()));
       }
     }
   }

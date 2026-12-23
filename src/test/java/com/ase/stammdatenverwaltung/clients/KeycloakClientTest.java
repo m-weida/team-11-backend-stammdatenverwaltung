@@ -1,10 +1,12 @@
 package com.ase.stammdatenverwaltung.clients;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ase.stammdatenverwaltung.config.KeycloakConfigProperties;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserRequest;
 import com.ase.stammdatenverwaltung.dto.keycloak.CreateUserResponse;
+import com.ase.stammdatenverwaltung.exceptions.DuplicateValueException;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -101,5 +103,20 @@ class KeycloakClientTest {
     respond("/userapi/v1/user", "application/json", "");
 
     assertThat(client.findUserById("42").block(TIMEOUT)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("Reports a username that is already taken")
+  void takenUsernameIsADuplicate() {
+    server.createContext(
+        "/userapi/v1/user",
+        exchange -> {
+          exchange.sendResponseHeaders(409, -1);
+          exchange.close();
+        });
+    CreateUserRequest request = CreateUserRequest.builder().username("jdoe").build();
+
+    assertThatThrownBy(() -> client.createUser(request).block(TIMEOUT))
+        .isInstanceOf(DuplicateValueException.class);
   }
 }

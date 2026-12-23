@@ -24,6 +24,10 @@ public final class ValidationConstants {
   /** Maximum length for last names. */
   public static final int MAX_LAST_NAME_LENGTH = 100;
 
+  // ===== Study Limits =====
+  /** Highest semester, the same as in the database. */
+  public static final int MAX_SEMESTER = 20;
+
   // ===== Address & Contact Limits =====
   /** Maximum length for address fields. */
   public static final int MAX_ADDRESS_LENGTH = 500;

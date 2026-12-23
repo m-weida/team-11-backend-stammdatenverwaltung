@@ -21,7 +21,7 @@ spring:
 
 logging:
   level:
-    # Logs the values that violate a constraint. The exceptions themselves are still logged.
+    # Logs the rejected values. GlobalExceptionHandler logs the name of the constraint instead.
     '[org.hibernate.engine.jdbc.spi.SqlExceptionHelper]': "OFF"
 
 server:
@@ -48,9 +48,9 @@ springdoc:
   show-actuator: true
 
 keycloak:
-  server-url: "https://keycloak.sau-portal.de"
-  realm: "sau"
-  client-id: "team-11"
+  server-url: ${KEYCLOAK_SERVER_URL:https://keycloak.sau-portal.de}
+  realm: ${KEYCLOAK_REALM:sau}
+  client-id: ${KEYCLOAK_CLIENT_ID:team-11}
   client-secret: ${KEYCLOAK_CLIENT_SECRET}
   grant_type: "client_credentials"
-  user-api-url: "https://sau-portal.de/userapi"
+  user-api-url: ${KEYCLOAK_USER_API_URL:https://sau-portal.de/userapi}
